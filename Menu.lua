@@ -136,14 +136,15 @@ end
 -- The row menu ------------------------------------------------------------------------
 
 -- The whisper templates, expanded for the row's first activity; each one
--- whispers the leader and marks the row seen.
+-- whispers the leader (seen only with the option "Whispering marks seen").
 function Menu.AddWhisperTemplates(parent, row)
     local leader = row.leader
     local firstActivity = type(row.activityIDs) == "table" and row.activityIDs[1] or nil   -- plain: Finder converted the row
     for _, text in ipairs(ns.Settings.Get("whisperTemplates")) do
         local expanded = ns.Listing.Expand(text, firstActivity)
         local item = parent:CreateButton(expanded, function()
-            ns.Finder.Whisper(leader, expanded)   -- whispering never marks seen
+            ns.Finder.Whisper(leader, expanded)
+            ns.Window.Whispered(row.key)
         end)
         if type(leader) ~= "string" and item.SetEnabled then item:SetEnabled(false) end
     end
@@ -155,7 +156,10 @@ function Menu.BuildRowMenu(root, row)
     local leader = row.leader
     local hasName = type(leader) == "string" and leader ~= ""
     root:CreateTitle(hasName and leader or L.UNKNOWN_PLAYER)
-    local whisper = root:CreateButton(L.MENU_WHISPER, function() Finder.Whisper(leader) end)
+    local whisper = root:CreateButton(L.MENU_WHISPER, function()
+        Finder.Whisper(leader)
+        ns.Window.Whispered(row.key)
+    end)
     local templates = root:CreateButton(L.MENU_WHISPER_TEMPLATE)
     Menu.AddWhisperTemplates(templates, row)
     -- Invite only for a solo player: a group is joined by whispering its leader.
@@ -163,7 +167,7 @@ function Menu.BuildRowMenu(root, row)
     root:CreateDivider()
     root:CreateButton(L.MENU_MARK_SEEN, function()
         Memory.MarkSeen(row.key)
-        ns.Window.RefreshRows()
+        ns.Window.SeenChanged()
     end)
     -- Both offer "Undo" for a few seconds (Undo.lua).
     root:CreateButton(L.MENU_HIDE, function() ns.Undo.Hide(row) end)

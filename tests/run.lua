@@ -116,7 +116,7 @@ local EXPECTED = {
     scale = 104, locked = false, sideWidth = 190,
     layout = "DETAILS", detailsWidth = 994, detailsHeight = 574,
     minInterval = 1, levelRangeOnly = true, category = 2, sortFriendsFirst = true, playerSort = "ROLE",
-    filterMyRole = true, filterLevelFits = false, hideSeen = false,
+    filterMyRole = true, filterLevelFits = false, hideSeen = false, hideClassTaken = false, whisperMarksSeen = false,
     markOpenSlot = true, showPlayers = true, rowHeight = 26, playerRowHeight = 35,
     memoryMinutes = 30,
     expiryWarnMinutes = 5,
@@ -1237,6 +1237,20 @@ check("fit of a mismatch", (function() for _, r in ipairs(R.Build(lv, ctx()).gro
 Mem.MarkSeen("A|1")
 local seen = R.Build({ group(1, "A", { 1 }), group(2, "B", { 1 }) }, ctx({ filters = { hideSeen = true } }))
 check("hide seen", ids(seen.groups), "2")
+-- class filter: group members and the player row's class against the set
+do
+    local warriorGroup = group(10, "W", { 1 })
+    warriorGroup.members[2].classFile = "WARRIOR"
+    local warriorSolo = solo(11, "Z", { 1 })
+    warriorSolo.members[1].classFile = "WARRIOR"
+    local noClass = solo(12, "N", { 1 })
+    noClass.members[1].classFile = nil
+    local rows = { warriorGroup, group(13, "P", { 1 }), warriorSolo, solo(14, "Q", { 1 }), noClass }
+    local cls = R.Build(rows, ctx({ filters = { classes = { WARRIOR = true } } }))
+    check("class filter: group with my class dropped", ids(cls.groups), "13")
+    check("class filter: player of a taken class dropped, unknown class kept", ids(cls.players), "12,14")
+    check("no class filter keeps all", #R.Build(rows, ctx()).groups + #R.Build(rows, ctx()).players, 5)
+end
 check("seen flag without the filter", R.Build({ group(1, "A", { 1 }) }, ctx()).groups[1].seen, true)
 local txt = { group(1, "Alice", { 1 }, { comment = "Need healer for RFC" }), group(2, "Bob", { 2 }), group(3, "Carl", { 3 }) }
 check("text in comment", ids(R.Build(txt, ctx({ filters = { text = "healer" } })).groups), "1")
@@ -2147,6 +2161,13 @@ check("whisper templates expanded", tmpl.items[1] and tmpl.items[1].text, "Hi! S
 M.MenuClick(tmpl.items[1])
 check("template whisper text", M.tells[#M.tells].text, "Hi! Still looking for Tank? I'm a level 20 Warrior.")
 check("template whisper does not mark seen", Memory.IsSeen(groupRow.entry.key), false)
+check("no whisper marked anything seen", next(ns.AccountDB().memory.seen), nil)
+Settings.Set("whisperMarksSeen", true)
+M.MenuClick(M.MenuFind(menu, "Whisper"))
+check("whisper marks the leader's group seen with the option", (next(ns.AccountDB().memory.seen)), "Grimnar|22")
+Settings.Set("whisperMarksSeen", false)
+ns.AccountDB().memory.seen = {}
+W.RefreshRows()
 UnitClass = nil
 do
 local playerEntry = W.Built().players[1]
@@ -2170,6 +2191,19 @@ local store = ns.AccountDB().memory
 store.hidden, store.seen = {}, {}
 W.Rebuild()
 check("back after unhide/unignore", #W.Built().groups, 2)
+do   -- "Hide seen" on: a row marked seen leaves the list at once
+    local function listed(key) for _, r in ipairs(W.Built().groups) do if r.key == key then return true end end return false end
+    local entry = W.Built().groups[1]
+    Settings.Set("hideSeen", true)
+    check("hide seen: row listed before", listed(entry.key), true)
+    ns.Menu.OpenRowMenu(f.pool.used[2], entry)
+    M.MenuClick(M.MenuFind(M.LastMenu(), "Mark as seen"))
+    check("hide seen: marked row gone at once", listed(entry.key), false)
+    Settings.Set("hideSeen", false)
+    store.seen = {}
+    W.Rebuild()
+    check("hide seen off: row back", listed(entry.key), true)
+end
 
 -- Our own menu when the client has no MenuUtil.
 local menuUtil = MenuUtil
@@ -2193,8 +2227,12 @@ local chips = f.filters.chips
 check("no role chip in the filter bar", chips.filterMyRole, nil)
 check("Level fits is a check box", chips.filterLevelFits.box ~= nil and chips.filterLevelFits.text:GetText(), "Level fits")
 check("Hide seen is a check box", chips.hideSeen.box ~= nil, true)
-check("filter row order", chips.filterLevelFits._points.TOPLEFT[3] < chips.hideSeen._points.TOPLEFT[3]
-    and chips.hideSeen._points.TOPLEFT[3] < chips.language._points.TOPLEFT[3], true)
+-- Reading order: line by line (a chip may wrap), then left to right.
+do
+    local function at(c) local p = c._points.TOPLEFT return -p[4] * 10000 + p[3] end
+    check("filter row order", at(chips.filterLevelFits) < at(chips.hideSeen) and at(chips.hideSeen) < at(chips.hideClassTaken)
+        and at(chips.hideClassTaken) < at(chips.language), true)
+end
 check("text filter at the right end", f.filters.text._points.TOPRIGHT ~= nil and f.filters.text._points.TOPRIGHT[3], 0)
 local room = LP.Frame().roomOnly
 check("room check box with my roles", room:IsShown() and room.text:GetText(), "Only groups with room for me")
@@ -2275,6 +2313,10 @@ click(chips.hideSeen)
 check("hide seen chip", S("hideSeen"), true)
 click(chips.hideSeen)
 check("hide seen off", S("hideSeen"), false)
+click(chips.hideClassTaken)
+check("class chip", S("hideClassTaken"), true)
+click(chips.hideClassTaken)
+check("class chip off", S("hideClassTaken"), false)
 click(chips.language)
 local langMenu = M.LastMenu()
 menuClick(M.MenuFind(langMenu, "Deutsch"))

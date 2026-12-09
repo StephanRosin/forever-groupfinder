@@ -396,6 +396,8 @@ local function listFilterRows()
         check("filterMyRole", "OPT_FILTER_MY_ROLE"),
         check("filterLevelFits", "OPT_FILTER_LEVEL_FITS"),
         check("hideSeen", "OPT_HIDE_SEEN"),
+        check("whisperMarksSeen", "OPT_WHISPER_MARKS_SEEN"),
+        check("hideClassTaken", "OPT_HIDE_CLASS"),
         num("minInterval", "OPT_MIN_INTERVAL", "s"),
         { type = "header", label = "OPT_LANGUAGES" },
         { type = "text", label = "OPT_LANGUAGES_HINT" },

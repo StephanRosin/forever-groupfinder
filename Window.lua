@@ -129,6 +129,17 @@ end
 
 -- Results ----------------------------------------------------------------------------------
 
+-- My class and my party members' (a set). shortcut: a party change shows
+-- with the next search or filter click, no roster event; add one if asked.
+local function myClasses()
+    local set = {}
+    for _, unit in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
+        local class = UnitExists and UnitClass and UnitExists(unit) and select(2, UnitClass(unit))
+        if type(class) == "string" and not (issecretvalue and issecretvalue(class)) then set[class] = true end
+    end
+    return set
+end
+
 local function context(withFilters)
     local level = UnitLevel("player")
     local activities = {}
@@ -136,7 +147,7 @@ local function context(withFilters)
     return {
         filters = withFilters and { myRole = S("filterMyRole"), levelFits = S("filterLevelFits"),
             hideSeen = S("hideSeen"), text = filterText, activities = activities, categoryID = S("category"),
-            playstyles = Window.PlaystyleSet() } or {},
+            playstyles = Window.PlaystyleSet(), classes = S("hideClassTaken") and myClasses() or nil } or {},
         activityCategory = function(id)
             local info = Activities.Info(id)
             return info and info.categoryID or nil
@@ -286,6 +297,19 @@ function Window.RelayoutRow(entry)
     end
 end
 
+-- A row was marked seen: with "Hide seen" on it leaves the list at once,
+-- otherwise it only dims.
+function Window.SeenChanged()
+    if S("hideSeen") then Window.Rebuild() else Window.RefreshRows() end
+end
+
+-- A whisper to a row's leader: marks the row seen when the option says so.
+function Window.Whispered(key)
+    if not (S("whisperMarksSeen") and key) then return end
+    ns.Memory.MarkSeen(key)
+    Window.SeenChanged()
+end
+
 -- Seen marks changed: dim the rows in place, no new order.
 function Window.RefreshRows()
     for _, list in ipairs({ built.groups, built.players }) do
@@ -302,7 +326,7 @@ end
 
 -- "Only groups with room for me" (filterMyRole) sits with my roles in
 -- ListingPanel.lua.
-local FILTER_KEYS = { "filterLevelFits", "hideSeen" }
+local FILTER_KEYS = { "filterLevelFits", "hideSeen", "hideClassTaken" }
 
 -- A filter chip: toggles its setting and searches (a user action).
 function Window.ToggleFilter(key)
@@ -362,7 +386,7 @@ local function openLanguageMenu(owner)
     end)
 end
 
--- The filter row: [x] Level fits  [x] Hide seen  Language  Ignored (n)
+-- The filter row: [x] Level fits  [x] Hide seen  [x] Class free  Language  Ignored (n)
 -- Hidden (n) ... and the text filter at the right end. Items that do not
 -- fit wrap to another line. Returns the row's height.
 local TEXT_W = 110
@@ -373,6 +397,7 @@ function Window.LayoutFilters()
     local width = bar:GetWidth()
     chips.filterLevelFits:SetLabel(L.FILTER_LEVEL_FITS)
     chips.hideSeen:SetLabel(L.FILTER_HIDE_SEEN)
+    chips.hideClassTaken:SetLabel(L.FILTER_HIDE_CLASS)
     for _, key in ipairs(FILTER_KEYS) do chips[key]:SetChecked(S(key)) end
     local n = #S("languages")
     chips.language:SetLabel(n > 0 and L.FILTER_LANGUAGE_N:format(n) or L.FILTER_LANGUAGE)
@@ -385,7 +410,7 @@ function Window.LayoutFilters()
     rb:SetLabel(L.REFRESH_BUTTON .. " · " .. L.AGE_MINUTES:format(59))
     rb:SetWidth(math.floor(rb.label:GetStringWidth() + 34))
     Window.UpdateRefresh()
-    local items = { rb, chips.filterLevelFits, chips.hideSeen, chips.language, chips.playstyle }
+    local items = { rb, chips.filterLevelFits, chips.hideSeen, chips.hideClassTaken, chips.language, chips.playstyle }
     for _, entry in ipairs({ { chips.ignored, #ns.Memory.IgnoreList(), L.CHIP_IGNORED },
         { chips.hidden, #ns.Memory.HiddenList(), L.CHIP_HIDDEN } }) do
         local c, count = entry[1], entry[2]

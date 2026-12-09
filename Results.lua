@@ -85,6 +85,15 @@ local function buildRow(r, myRoles)
     }
 end
 
+-- A class from the set already in the row: any member of a group, the
+-- player of a player row. A member without a known class never counts.
+local function classTaken(row, classes)
+    for _, m in ipairs(row.members) do
+        if type(m) == "table" and m.classFile and classes[m.classFile] then return true end   -- plain: Finder converted the row
+    end
+    return false
+end
+
 local function matchesText(row, text)
     if type(row.comment) == "string" and row.comment:lower():find(text, 1, true) then return true end
     if type(row.leader) == "string" and row.leader:lower():find(text, 1, true) then return true end
@@ -222,6 +231,8 @@ function Results.Build(results, ctx)
         if keep and filters.myRole and row.kind == "GROUP" and not row.freeForMe then keep = false end
         if keep and filters.levelFits and row.fit ~= nil and row.fit ~= "FITS" then keep = false end
         if keep and filters.hideSeen and row.seen then keep = false end
+        -- filters.classes: my class and my party's (a set); nil keeps all.
+        if keep and type(filters.classes) == "table" and classTaken(row, filters.classes) then keep = false end
         -- filters.playstyles: a set of playstyles; nil or empty keeps all.
         if keep and type(filters.playstyles) == "table" and next(filters.playstyles) ~= nil
             and not (row.playstyle and filters.playstyles[row.playstyle]) then keep = false end   -- plain: our own value

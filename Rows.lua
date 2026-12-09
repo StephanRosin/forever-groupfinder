@@ -337,11 +337,12 @@ function Rows.ShowInvite(row, on)
 end
 
 -- Whisper the leader (or the player): a player row's left click; groups
--- open the detail panel instead. Never marks seen (only "Mark as seen" /
--- the Seen button do).
+-- open the detail panel instead. Marks seen only with the option
+-- "Whispering marks seen".
 function Rows.Whisper(entry)
     if type(entry.leader) ~= "string" then return end
     ns.Finder.Whisper(entry.leader)
+    ns.Window.Whispered(entry.key)
 end
 
 -- The parts of a row that seen / no room / delisted dim: text and icons. The green
