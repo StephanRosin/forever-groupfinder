@@ -224,7 +224,22 @@ function Ratings.AddMenuEntry(root, name)
     return item
 end
 
+-- Whether a unit menu may get our entry. Where a unit's identity is secret
+-- (dungeons) Blizzard's menu is laid out from a secret title; an added entry
+-- taints the menu, and its submenus (raid target icons) then fail on a secret
+-- boolean (seen in game 09.12.2026). On the gamepad UI an added entry
+-- breaks closing the menu. Same rule as Forever Unit Frames' FrameMenu.CanAdd.
+function Ratings.CanAdd(contextData)
+    if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() then return false end
+    local unit = type(contextData) == "table" and contextData.unit
+    local identitySecret = C_Secrets and C_Secrets.ShouldUnitIdentityBeSecret
+    if not (unit and identitySecret) then return true end
+    local ok, isSecret = pcall(identitySecret, unit)
+    return ok and not secret(isSecret) and isSecret == false
+end
+
 function Ratings.ModifyMenu(_, root, contextData)
+    if not Ratings.CanAdd(contextData) then return end
     local name = Ratings.MenuName(contextData)
     if not name then return end   -- plain: MenuName read it secret-safe
     root:CreateDivider()

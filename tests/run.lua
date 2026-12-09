@@ -3710,6 +3710,22 @@ check("unit menu: rated entry", entry.text, R.MenuText("Anna"))
 check("unit menu: comment as tooltip", entry.tooltip ~= nil, true)
 local npcMenu = MenuUtil.CreateContextMenu(nil, function(_, root) R.ModifyMenu(nil, root, { unit = "target" }) end)
 check("npc menu untouched", #npcMenu.items, 0)
+do   -- a secret identity (dungeon) or the gamepad UI: unit menus stay untouched
+    local function partyMenu(ctx)
+        return #MenuUtil.CreateContextMenu(nil, function(_, root) R.ModifyMenu(nil, root, ctx) end).items
+    end
+    local secrets, inputUtil = C_Secrets, InputUtil
+    C_Secrets = { ShouldUnitIdentityBeSecret = function() return true end }
+    check("secret identity: unit menu untouched", partyMenu({ unit = "party1" }), 0)
+    check("secret identity: chat menu keeps the entry", partyMenu({ name = "Kel" }) > 0, true)
+    C_Secrets = { ShouldUnitIdentityBeSecret = function() return M.Secret(false) end }
+    check("secret answer counts as secret", partyMenu({ unit = "party1" }), 0)
+    C_Secrets = { ShouldUnitIdentityBeSecret = function() return false end }
+    check("open identity: unit menu gets the entry", partyMenu({ unit = "party1" }) > 0, true)
+    InputUtil = { IsGamepadUIEnabled = function() return true end }
+    check("gamepad UI: no entry", partyMenu({ unit = "party1" }), 0)
+    C_Secrets, InputUtil = secrets, inputUtil
+end
 -- The window.
 M.MenuClick(entry)
 local dlg = R.Frame()
