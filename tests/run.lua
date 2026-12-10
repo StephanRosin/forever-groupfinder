@@ -5,7 +5,7 @@ M.validEvents = { ADDON_LOADED = true, PLAYER_LOGIN = true, PLAYER_ENTERING_WORL
     PLAYER_REGEN_ENABLED = true, PLAYER_REGEN_DISABLED = true, PLAYER_LEVEL_UP = true,
     LFG_LIST_SEARCH_RESULTS_RECEIVED = true, LFG_LIST_SEARCH_RESULT_UPDATED = true, LFG_LIST_SEARCH_FAILED = true,
     LFG_LIST_ACTIVE_ENTRY_UPDATE = true, LFG_LIST_AVAILABILITY_UPDATE = true, LFG_LIST_ENTRY_EXPIRED_TIMEOUT = true,
-    LFG_LIST_ENTRY_EXPIRED_TOO_MANY_PLAYERS = true, LFG_LIST_SHOW_SEARCH = true }
+    LFG_LIST_ENTRY_EXPIRED_TOO_MANY_PLAYERS = true, LFG_LIST_SHOW_SEARCH = true, LOADING_SCREEN_DISABLED = true }
 local ROOT = ADDONDIR
 local ADDON = "ForeverGroupFinder"
 
@@ -3850,6 +3850,68 @@ for _, f in ipairs(LINT_FILES) do
     end
 end
 
+
+section("Announcement")
+;(function()   -- a function: the main chunk is at its 200 locals
+    local News, Themes = ns.News, ns.Themes
+    local before = Themes.Current()
+    local function shown()
+        local n = 0
+        for _, popup in ipairs(M.popups) do
+            if popup.which == "FOREVERGROUPFINDER_NEWS" then n = n + 1 end
+        end
+        return n
+    end
+    local function loadingDone()
+        M.Fire("LOADING_SCREEN_DISABLED")
+        M.RunTimers()
+    end
+    check("fresh install: told", ns.freshInstall, true)
+    check("fresh install: recorded", ForeverGroupFinderProfiles.newsSeen, News.VERSION)
+    loadingDone()
+    check("fresh install: nothing shown", shown(), 0)
+    Themes.Switch("CLASSIC")
+    ForeverGroupFinderProfiles.newsSeen = nil   -- an update: saved settings, not yet told
+    M.state.combat = true
+    loadingDone()
+    check("update, in combat: waits", shown(), 0)
+    check("update, in combat: not recorded", ForeverGroupFinderProfiles.newsSeen, nil)
+    M.state.combat = false
+    M.Fire("PLAYER_REGEN_ENABLED")
+    check("update: shown after combat", shown(), 1)
+    local popup = M.popups[#M.popups]
+    check("update: names the addon", popup.text:find(ns.L.ADDON_NAME, 1, true), 1)
+    check("update: try button", popup.button1, ns.L.NEWS_TRY)
+    check("update: recorded", ForeverGroupFinderProfiles.newsSeen, News.VERSION)
+    loadingDone()
+    check("only once", shown(), 1)
+    local dialog = StaticPopupDialogs.FOREVERGROUPFINDER_NEWS
+    check("close: no handler that switches", dialog.OnCancel, nil)
+    check("close: theme unchanged", Themes.Current(), "CLASSIC")
+    dialog.OnAccept()
+    check("try it: Classic 2.0", Themes.Current(), "CLASSIC2")
+    Themes.Switch("CLASSIC")
+    local opened = 0
+    _G.ForeverThemesHub = { Follows = function(folder) return folder == ADDON end,
+        OpenOptions = function() opened = opened + 1 end }
+    dialog.OnAccept()
+    check("try it, following the hub: hub opens", opened, 1)
+    check("try it, following the hub: own theme kept", Themes.Current(), "CLASSIC")
+    _G.ForeverThemesHub = nil
+    ForeverGroupFinderProfiles.newsSeen = "old"
+    M.popupBlocked = true
+    loadingDone()
+    check("blocked popup: not recorded", ForeverGroupFinderProfiles.newsSeen, "old")
+    M.popupBlocked = nil
+    loadingDone()
+    check("blocked popup: shown next time", shown(), 2)
+    for code, strings in pairs(ns.Locales) do
+        check(code .. ": news text", type(strings.NEWS_TEXT) == "string" and strings.NEWS_TEXT:find("%", 1, true) == nil, true)
+        check(code .. ": try label", type(strings.NEWS_TRY), "string")
+    end
+    check("German without sharp s", (ns.Locales.deDE.NEWS_TEXT .. ns.Locales.deDE.NEWS_TRY):find("\195\159"), nil)
+    Themes.Switch(before)
+end)()
 
 section("Embedded LibForeverThemes")
 -- The copy in Libs/ is the library's own (ForeverThemes, tools/sync there):

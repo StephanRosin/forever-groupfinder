@@ -225,7 +225,13 @@ DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) M.chat[#M.chat + 1] = m end }
 SlashCmdList = {}
 UISpecialFrames = {}
 StaticPopupDialogs = {}
-function StaticPopup_Show(which, a) M.popups[#M.popups + 1] = { which = which, text = StaticPopupDialogs[which].text, arg = a } end
+-- The dialog frame, or nil when the client refuses to show it (M.popupBlocked).
+function StaticPopup_Show(which, a)
+    if M.popupBlocked then return nil end
+    local popup = { which = which, text = StaticPopupDialogs[which].text, button1 = StaticPopupDialogs[which].button1, arg = a }
+    M.popups[#M.popups + 1] = popup
+    return popup
+end
 M.tickers = {}
 C_Timer = {
     After = function(_, fn) M.timers[#M.timers + 1] = fn end,

@@ -26,6 +26,7 @@ Settings.lua
 Share.lua
 Media.lua
 Themes.lua
+News.lua
 Position.lua
 Resize.lua
 Corners.lua

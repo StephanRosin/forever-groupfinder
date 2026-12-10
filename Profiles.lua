@@ -33,6 +33,8 @@ local function Init()
     if ready then return end
     ready = true
 
+    -- Nothing saved before this login: a fresh install (News.lua).
+    ns.freshInstall = ForeverGroupFinderProfiles == nil
     ForeverGroupFinderProfiles = ForeverGroupFinderProfiles or {}
     ForeverGroupFinderProfiles.profiles = ForeverGroupFinderProfiles.profiles or {}
     ForeverGroupFinderChar = ForeverGroupFinderChar or {}
