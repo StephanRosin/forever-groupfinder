@@ -9,6 +9,13 @@ ns.Media = Media
 local ICONS = "Interface\\AddOns\\ForeverGroupFinder\\Media\\"
 function Media.Icon(name) return ICONS .. "Icon" .. name .. ".tga" end
 
+-- The theme's own drawing of an icon (Classic 2.0's embossed gold, drawn
+-- untinted), or nil: ours, tinted as before.
+function Media.ThemeIcon(name) return LibForeverThemes.Icon(ns.Themes.Current(), name) end
+
+-- The icon as the theme draws it: its own, else ours.
+function Media.ThemedIcon(name) return Media.ThemeIcon(name) or Media.Icon(name) end
+
 Media.BLIZZARD = {
     font = {
         { name = "Friz Quadrata", path = "Fonts\\FRIZQT__.TTF" },

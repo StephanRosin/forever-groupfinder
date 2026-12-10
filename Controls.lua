@@ -105,12 +105,21 @@ local function heightOf(b)
     return Controls.ButtonHeight()
 end
 
+-- A button's Media icon: the theme's own untinted (Media.ThemedIcon), ours in gold.
+function Controls.PaintIcon(b)
+    local own = Media.ThemeIcon(b.iconName)
+    local c = own and { 1, 1, 1 } or Controls.GOLD
+    b.icon:SetTexture(own or Media.Icon(b.iconName))
+    b.icon:SetVertexColor(c[1], c[2], c[3])
+end
+
 -- Height and text size from the settings; the label keeps its colour.
 function Controls.Resize(b)
     b:SetHeight(heightOf(b))
     Controls.Restyle(b.label, b.labelColor)
     local icon = math.max(8, math.floor(Settings.Get("buttonTextSize") - 2))
     if b.icon then b.icon:SetSize(icon, icon) end
+    if b.iconName then Controls.PaintIcon(b) end
     if b.Fit and b.fitted then b:Fit() end
 end
 
@@ -147,8 +156,8 @@ function Controls.Button(parent, opts)
         if opts.iconTexture then
             b.icon:SetTexture(opts.iconTexture)   -- a client texture, in its own colours
         else
-            b.icon:SetTexture(Media.Icon(opts.icon))
-            b.icon:SetVertexColor(Controls.GOLD[1], Controls.GOLD[2], Controls.GOLD[3])
+            b.iconName = opts.icon
+            Controls.PaintIcon(b)
         end
     end
     b.tip, b.onClick, b.primary = opts.tip, opts.onClick, opts.primary

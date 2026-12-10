@@ -96,7 +96,8 @@ function Header.Button(h, icon, tip, onClick, isActive)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetSize(ICON, ICON)
     b.icon:SetPoint("CENTER")
-    b.icon:SetTexture(Media.Icon(icon))
+    b.iconName = icon
+    b.icon:SetTexture(Media.ThemedIcon(icon))
     Header.Paint(b)
     return b
 end
@@ -188,6 +189,8 @@ function Header.Layout(h, width)
         b:ClearAllPoints()
         b:SetPoint("RIGHT", h, "RIGHT", -x, 0)
         x = x + Header.BUTTON + BUTTON_GAP
+        -- The theme may draw its own icon (Media.ThemedIcon).
+        if b.iconName then b.icon:SetTexture(Media.ThemedIcon(b.iconName)) end
         Header.Paint(b)
     end
     if width then

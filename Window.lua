@@ -479,7 +479,7 @@ end
 function Window.UpdateHeader()
     if not f then return end
     local h = f.header
-    h.lock.icon:SetTexture(Media.Icon(S("locked") and "Lock" or "Unlock"))
+    h.lock.iconName = S("locked") and "Lock" or "Unlock"   -- drawn by Header.Layout
     ns.Header.Layout(h, f.layoutWidth)
     Window.UpdateRefresh()
 end

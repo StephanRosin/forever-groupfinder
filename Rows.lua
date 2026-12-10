@@ -439,7 +439,12 @@ local function layoutDivider(row, entry, width)
     row:SetSize(width, DIVIDER_H)
     local toggle = entry.onToggle ~= nil
     row.chev:SetShown(toggle)
-    if toggle then row.chev:SetTexture(Media.Icon(entry.collapsed and "ChevronRight" or "ChevronDown")) end
+    if toggle then
+        local name = entry.collapsed and "ChevronRight" or "ChevronDown"
+        row.chev:SetTexture(Media.ThemedIcon(name))
+        -- A theme's own icon is gold already: untinted.
+        if Media.ThemeIcon(name) then row.chev:SetVertexColor(1, 1, 1) else row.chev:SetVertexColor(0.78, 0.59, 0.12) end
+    end
     row.text:ClearAllPoints()
     row.text:SetPoint("LEFT", toggle and (PAD + 14) or (PAD + 2), 0)
     row.sort:SetShown(entry.sort == true)

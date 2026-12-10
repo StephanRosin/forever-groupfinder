@@ -32,7 +32,8 @@ local OWN_REVISION = 10
 -- look: settings the theme sets (Settings.DEFAULTS keys). font: the
 -- header's font; bodyFont: every other text's (false: as they are; the
 -- list rows keep their own fonts: group comments are typed by players and
--- must stay readable at small sizes, so only Frost's and Goblin's are taken);
+-- must stay readable at small sizes, so only Frost's, Goblin's and Classic 2.0's
+-- Friz are taken);
 -- fontSizeAdd: how much larger the header must be to read like the others.
 -- The header has the client's outline (OUTLINE for
 -- the comic): a hand-made soft outline under these fonts showed black
@@ -149,6 +150,20 @@ Themes.SPECS = Lib.Specs({
             shadowSize = 6, headerFlag = "OUTLINE", headerColor = { 0.95, 0.76, 0.19 }, headerLine = false },
         art = { padding = 1, frameSize = FRAME, ornamentSize = 9, ornamentInset = 1, stripHeight = 5 },
     },
+    -- Classic 2.0: the gold options windows' look. Slate in a band of
+    -- hammered gold with gold corner brackets, the title on a slate band
+    -- stretched across the header, gold headings over light text. Its
+    -- icons are embossed gold of their own (Media.ThemeIcon): the tones
+    -- (iconTones) only dim and brighten them.
+    CLASSIC2 = {
+        look = { borderStyle = "FLAT", borderSize = 1, borderColor = Lib.THEMES.CLASSIC2.rim, cornerRadius = 0,
+            bgMode = "SOLID", bgColor = { 0.05, 0.05, 0.05 }, bgAlpha = 0, shadowEnabled = true, shadowAlpha = 60,
+            shadowSize = 6, headerFlag = "OUTLINE", headerColor = { 1, 0.82, 0 }, headerLine = false,
+            activityColor = { 1, 0.82, 0 }, nameColor = { 0.96, 0.93, 0.86 }, commentColor = { 0.82, 0.8, 0.76 },
+            chipColor = { 0.82, 0.8, 0.76 } },
+        art = { padding = 1, frameSize = FRAME, ornamentSize = 13, ornamentInset = 1 },
+        iconTones = { idle = { 0.85, 0.85, 0.85 }, hover = { 1, 1, 1 }, on = { 1, 1, 1 }, off = { 0.5, 0.5, 0.5 } },
+    },
 }, true)
 -- Glass HD is there to show its glass: the dark fill over it at 60 % (Glass: 90 %).
 Themes.SPECS.GLASS_HD.look.bgAlpha = 60
@@ -260,6 +275,7 @@ end
 -- its own ink (iconColor, COMIC).
 function Themes.IconTones()
     local id = Themes.Current()
+    if Themes.Spec(id).iconTones then return Themes.Spec(id).iconTones end
     local c = Lib.IconColor(Themes.Spec(id), id, Themes.Color(), S("headerColor"))
     return c and Lib.IconTones(c)
 end

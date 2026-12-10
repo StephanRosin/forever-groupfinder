@@ -552,7 +552,7 @@ return function(t)
     local RINGS = { TECH = "0.25,0.88,0.94,0.9", PARCHMENT = "0.29,0.2,0.12,1", RUNESTONE = "0.1,0.1,0.12,1",
         GLASS = "0.07,0.06,0.05,1", COMIC = "0.07,0.07,0.07,1", FROST = "0.86,0.96,1,0.8", PIXEL = "1,0.95,0.91,1",
         SWISS = "0.165,0.165,0.165,1", PITWALL = "0.043,0.047,0.055,1",
-        GOBLIN = "0.23,0.11,0.05,1" }
+        GOBLIN = "0.23,0.11,0.05,1", CLASSIC2 = "0.55,0.4,0.16,1" }
     local OWN_RING = { CONSOLE = { MINT = "0.306,0.929,0.69,1", AMBER = "1,0.69,0,1", PHOSPHOR = "0.224,1,0.078,1",
         VIOLET = "0.627,0.471,1,1" }, PIXEL = { HANDHELD = "0.784,0.941,0.439,1" } }
     for _, id in ipairs(LibForeverThemes.SpecIds(Themes.SPECS)) do
@@ -590,6 +590,33 @@ return function(t)
     check("goblin: grip blue, the note grey as elsewhere", rgb(ah.grip._vertex) .. " " .. rgb(ns.Header.NoteStyle().color),
         rgb(ns.Controls.ACCENT) .. " " .. rgb(ns.Header.NOTE))
     check("goblin: buttons in their usual place", ab._points.RIGHT[3], -5)
+    check("goblin: our gear", file(ab.icon), "IconGear.tga")
+    -- Classic 2.0: gold frame, the slate title band stretched over the whole
+    -- header, gold corners a size up, Friz throughout, its own embossed icons
+    -- untinted where it has them.
+    Themes.Switch("CLASSIC2")
+    ns.ThemeArt.Style(frame, 0)
+    check("classic 2.0: fonts", S("headerFont") .. "/" .. S("nameFont"), "Friz Quadrata/Friz Quadrata")
+    check("classic 2.0: gold frame round the ring", file(art.frame[1]) .. " " .. art.frame[1]._points.TOPLEFT[3],
+        "Classic2Frame " .. -(1 + 4))
+    check("classic 2.0: title band stretched, full height", file(art.strip) .. " " .. tostring(art.strip:GetHorizTile())
+        .. " " .. art.strip:GetHeight(), "Classic2Banner false " .. (ns.Header.HEIGHT - art.back._points.TOPLEFT[3]))
+    check("classic 2.0: no banner ends", art.ends[1]:IsShown(), false)
+    check("classic 2.0: gold corners", art.ornaments[4]:IsShown() and file(art.ornaments[4]) .. " "
+        .. art.ornaments[4]:GetWidth(), "Classic2Corner 13")
+    check("classic 2.0: gold headings", rgb(S("headerColor")) .. " " .. rgb(S("activityColor")), "1,0.82,0 1,0.82,0")
+    ns.Header.Layout(ah)
+    check("classic 2.0: its own gear", file(ab.icon), "Classic2IconGear")
+    check("classic 2.0: icons only dimmed", rgb(ab.paintColor), "0.85,0.85,0.85")
+    check("classic 2.0: ours where it has none", ns.Media.ThemedIcon("Check"):match("[^\\]+$"), "IconCheck.tga")
+    local cb = ns.Controls.Button(UIParent, { text = "", icon = "Reset" })
+    check("classic 2.0: refresh icon its own, untinted", file(cb.icon) .. " " .. rgb(cb.icon._vertex),
+        "Classic2IconReset 1,1,1")
+    Themes.Switch("PITWALL")
+    ns.Controls.ApplySizes()
+    ns.Header.Layout(ah)
+    check("pitwall after it: our icons again", file(ab.icon) .. " " .. file(cb.icon), "IconGear.tga IconReset.tga")
+    check("pitwall after it: refresh icon gold", rgb(cb.icon._vertex), rgb(ns.Controls.GOLD))
     Themes.Switch("PITWALL")
     ns.ThemeArt.Style(frame, 0)
     check("pitwall after them: no frame, no ends", art.frame[1]:IsShown() or art.ends[1]:IsShown(), false)
