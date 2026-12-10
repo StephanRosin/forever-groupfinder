@@ -184,10 +184,10 @@ function Header.Layout(h, width)
     h.title:ClearAllPoints()
     h.title:SetPoint("LEFT", h, "LEFT", left, 0)
     h.line:SetShown(S("headerLine"))
-    local x = RIGHT_IN + ns.ThemeArt.ButtonsRight()
+    local x, down = RIGHT_IN + ns.ThemeArt.ButtonsRight(), ns.ThemeArt.ButtonsDown()
     for _, b in ipairs(h.buttons) do
         b:ClearAllPoints()
-        b:SetPoint("RIGHT", h, "RIGHT", -x, 0)
+        b:SetPoint("RIGHT", h, "RIGHT", -x, -down)
         x = x + Header.BUTTON + BUTTON_GAP
         -- The theme may draw its own icon (Media.ThemedIcon).
         if b.iconName then b.icon:SetTexture(Media.ThemedIcon(b.iconName)) end

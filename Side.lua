@@ -97,9 +97,13 @@ local function rangeText(a)
 end
 
 -- Lays the list out again (no search).
+local LEVEL_LINE = { 0.78, 0.59, 0.13, 0.3 }
+
 function Side.Refresh()
     if not panel then return end
     Side.LayoutCategories((width or S("sideWidth")) - 2 * PAD)
+    local line = ns.Themes.DividerColor(LEVEL_LINE)
+    panel.levelLine:SetColorTexture(line[1], line[2], line[3], line[4])
     panel.levelBox:SetChecked(S("levelRangeOnly"))
     panel.levelText:SetText(L.LEVEL_RANGE_ONLY)
     panel.search.hint:SetText(L.SEARCH_ACTIVITIES)
@@ -258,7 +262,6 @@ function Side.Create(parent)
     panel.levelLine:SetHeight(1)
     panel.levelLine:SetPoint("BOTTOMLEFT", panel.level, "TOPLEFT", 0, 2)
     panel.levelLine:SetPoint("BOTTOMRIGHT", panel.level, "TOPRIGHT", 0, 2)
-    panel.levelLine:SetColorTexture(0.78, 0.59, 0.13, 0.3)
 
     panel.scroll = Controls.Scroll(panel)
     panel.scroll:SetPoint("TOPLEFT", panel.search, "BOTTOMLEFT", 0, -4)

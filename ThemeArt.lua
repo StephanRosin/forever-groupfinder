@@ -224,6 +224,14 @@ function ThemeArt.ButtonsRight()
     return inset + bannerEndWidth(ns.Header.HEIGHT - inset)
 end
 
+-- How far the header's buttons move down to sit in the middle of a
+-- full-height banner (Classic 2.0's band starts below the frame), else 0.
+function ThemeArt.ButtonsDown()
+    local look = ns.Themes.Spec(ns.Themes.Current()).art
+    if not (look and look.banner and not look.bannerEnd and not look.stripHeight) then return 0 end
+    return backInset(look) / 2
+end
+
 -- The theme's faint filigree low in a big window's empty space, centred
 -- on it (frame.themeWatermark = { left, width } from the frame's left: the
 -- main window's list, ThemeArt.Watermark; Classic 2.0's watermark).

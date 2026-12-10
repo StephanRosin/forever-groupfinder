@@ -166,6 +166,8 @@ Themes.SPECS = Lib.Specs({
         art = { padding = 1, frameSize = FRAME, ornament = Lib.THEMES.CLASSIC2.ornamentLarge, ornamentSize = 15,
             ornamentInset = 0 },
         iconTones = { idle = { 0.85, 0.85, 0.85 }, hover = { 1, 1, 1 }, on = { 1, 1, 1 }, off = { 0.5, 0.5, 0.5 } },
+        -- The window's dividers in the frame's gold brown: Classic's grey vanishes on the slate.
+        dividerColor = { 0.55, 0.40, 0.16, 0.85 },
     },
 }, true)
 -- Glass HD is there to show its glass: the dark fill over it at 60 % (Glass: 90 %).
@@ -276,6 +278,11 @@ end
 -- The header icons in the colour's accent (the title's; on Pitwall the
 -- wedge's), as in every Forever addon. nil under CLASSIC and a theme with
 -- its own ink (iconColor, COMIC).
+-- The window's divider lines: the theme's (dividerColor), else def.
+function Themes.DividerColor(def)
+    return Themes.Spec(Themes.Current()).dividerColor or def
+end
+
 function Themes.IconTones()
     local id = Themes.Current()
     if Themes.Spec(id).iconTones then return Themes.Spec(id).iconTones end

@@ -572,6 +572,8 @@ function Window.Arrange()
     Layouts.Arrange(f, f.layoutWidth or Layouts.Width(), f.layoutHeight or Layouts.Height(), HEADER_H)
 end
 
+local LINE = { 0.16, 0.16, 0.16, 1 }   -- the dividers' grey (a theme may have its own)
+
 local function layout(width, height)
     f.layoutWidth, f.layoutHeight = width, height
     Controls.ApplySizes()   -- button / chip heights and text size from the settings
@@ -580,6 +582,8 @@ local function layout(width, height)
     f.header.title:SetText(L.WINDOW_TITLE)
     for _, grip in pairs(f.grips) do grip:SetShown(not S("locked")) end
     Window.ApplyLook(f, width, height)
+    local line = ns.Themes.DividerColor(LINE)
+    for _, t in ipairs({ f.divider, f.columnLine, f.rule }) do t:SetColorTexture(line[1], line[2], line[3], line[4]) end
     resizeSpec.widthRange, resizeSpec.heightRange = Layouts.Ranges()
     local mode = Layouts.Current()
     local switched = f.mode ~= nil and f.mode ~= mode
@@ -660,14 +664,11 @@ local function create()
     f.side = ns.Side.Create(f)
     f.divider = f:CreateTexture(nil, "ARTWORK")
     f.divider:SetWidth(1)
-    f.divider:SetColorTexture(0.16, 0.16, 0.16, 1)
     f.columnLine = f:CreateTexture(nil, "ARTWORK")
     f.columnLine:SetWidth(1)
-    f.columnLine:SetColorTexture(0.16, 0.16, 0.16, 1)
     f.listing = ns.ListingPanel.Create(f)
     f.rule = f:CreateTexture(nil, "ARTWORK")
     f.rule:SetHeight(1)
-    f.rule:SetColorTexture(0.16, 0.16, 0.16, 1)
     f.filters = createFilters(f)
     f.detail = ns.Detail.CreateEmbedded(f)
     f.column = ns.Column.Create(f)

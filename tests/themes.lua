@@ -617,6 +617,10 @@ return function(t)
     ns.Header.Layout(ah)
     check("classic 2.0: its own gear", file(ab.icon), "Classic2IconGear")
     check("classic 2.0: icons only dimmed", rgb(ab.paintColor), "0.85,0.85,0.85")
+    check("classic 2.0: buttons in the middle of the band below the frame", ab._points.RIGHT[4],
+        -art.back._points.TOPLEFT[3] / 2)
+    check("classic 2.0: dividers in the frame's gold brown", rgb(Themes.DividerColor()) .. "," .. Themes.DividerColor()[4],
+        "0.55,0.4,0.16,0.85")
     check("classic 2.0: ours where it has none", ns.Media.ThemedIcon("Check"):match("[^\\]+$"), "IconCheck.tga")
     local cb = ns.Controls.Button(UIParent, { text = "", icon = "Reset" })
     check("classic 2.0: refresh icon its own, untinted", file(cb.icon) .. " " .. rgb(cb.icon._vertex),
@@ -628,6 +632,8 @@ return function(t)
     check("pitwall after it: refresh icon gold", rgb(cb.icon._vertex), rgb(ns.Controls.GOLD))
     ns.ThemeArt.Style(frame, 0)
     check("pitwall after it: no filigree", art.watermark:IsShown(), false)
+    check("pitwall after it: buttons centred on the header again", ab._points.RIGHT[4], 0)
+    check("pitwall after it: no divider colour of its own", Themes.DividerColor(false), false)
     frame.themeWatermark = nil
     Themes.Switch("PITWALL")
     ns.ThemeArt.Style(frame, 0)
