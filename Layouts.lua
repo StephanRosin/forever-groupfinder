@@ -208,6 +208,7 @@ function Layouts.Arrange(f, width, height, top)
         f.detail:Hide()
     end
     local inner = areaW - 2 * PAD
+    ns.ThemeArt.Watermark(f, x0, areaW)   -- a theme's filigree low under the list
     local y = top + PAD
     if mode == "SIDEBAR" then
         f.activity:Hide()

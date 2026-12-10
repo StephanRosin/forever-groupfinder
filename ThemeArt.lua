@@ -32,6 +32,8 @@ local function build(frame)
     art.back = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
     art.strip = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
     art.wedge = frame:CreateTexture(nil, "BACKGROUND", nil, -5)
+    -- Over the body colour (sublevel 0), under every text.
+    art.watermark = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
     art.ends = {}
     for i = 1, 2 do art.ends[i] = frame:CreateTexture(nil, "BACKGROUND", nil, -5) end
     -- Its own rounding, concentric with the ring.
@@ -222,6 +224,22 @@ function ThemeArt.ButtonsRight()
     return inset + bannerEndWidth(ns.Header.HEIGHT - inset)
 end
 
+-- The theme's faint filigree low in a big window's empty space, centred
+-- on it (frame.themeWatermark = { left, width } from the frame's left: the
+-- main window's list, ThemeArt.Watermark; Classic 2.0's watermark).
+local function placeWatermark(art, look, frame)
+    local area = frame.themeWatermark
+    local mark = area and look.watermark
+    art.watermark:SetShown(mark ~= nil and mark ~= false)
+    if not mark then return end
+    local size = math.min(area[2] * 0.7, 180)
+    art.watermark:ClearAllPoints()
+    art.watermark:SetPoint("BOTTOM", frame, "BOTTOMLEFT", area[1] + area[2] / 2, 24)
+    art.watermark:SetSize(size, size)
+    art.watermark:SetTexture(Lib.Texture(mark))
+    art.watermark:SetAlpha(look.watermarkAlpha or 1)
+end
+
 -- The current theme's art on frame (with .bg). radius: the frame's corner
 -- radius. Returns the box the border goes round and its radius: the
 -- frame itself for CLASSIC, the backdrop for a theme.
@@ -235,6 +253,7 @@ function ThemeArt.Style(frame, radius)
         art.strip:Hide()
         art.wedge:Hide()
         art.rule:Hide()
+        art.watermark:Hide()
         for _, piece in ipairs(art.ornaments) do piece:Hide() end
         for _, piece in ipairs(art.frame) do piece:Hide() end
         for _, piece in ipairs(art.ends) do piece:Hide() end
@@ -257,5 +276,13 @@ function ThemeArt.Style(frame, radius)
     placeOrnaments(art, look, ring + frameW)
     placeRule(art, look, ring)
     placeStrip(art, look, inset)
+    placeWatermark(art, look, frame)
     return art.back, radius
+end
+
+-- The empty space the filigree is centred in (left, width from the frame's left).
+function ThemeArt.Watermark(frame, left, width)
+    frame.themeWatermark = { left, width }
+    local look = ns.Themes.Spec(ns.Themes.Current()).art
+    if look and frame.themeArt then placeWatermark(frame.themeArt, look, frame) end
 end

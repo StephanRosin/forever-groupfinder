@@ -154,14 +154,17 @@ Themes.SPECS = Lib.Specs({
     -- hammered gold with gold corner brackets, the title on a slate band
     -- stretched across the header, gold headings over light text. Its
     -- icons are embossed gold of their own (Media.ThemeIcon): the tones
-    -- (iconTones) only dim and brighten them.
+    -- (iconTones) only dim and brighten them. Every frame with the look is
+    -- a window: the options window's own corners (ornamentLarge), sized so
+    -- their arms match the 4 px frame band (4 / ornamentLargeArm = 15).
     CLASSIC2 = {
         look = { borderStyle = "FLAT", borderSize = 1, borderColor = Lib.THEMES.CLASSIC2.rim, cornerRadius = 0,
             bgMode = "SOLID", bgColor = { 0.05, 0.05, 0.05 }, bgAlpha = 0, shadowEnabled = true, shadowAlpha = 60,
             shadowSize = 6, headerFlag = "OUTLINE", headerColor = { 1, 0.82, 0 }, headerLine = false,
             activityColor = { 1, 0.82, 0 }, nameColor = { 0.96, 0.93, 0.86 }, commentColor = { 0.82, 0.8, 0.76 },
             chipColor = { 0.82, 0.8, 0.76 } },
-        art = { padding = 1, frameSize = FRAME, ornamentSize = 13, ornamentInset = 1 },
+        art = { padding = 1, frameSize = FRAME, ornament = Lib.THEMES.CLASSIC2.ornamentLarge, ornamentSize = 15,
+            ornamentInset = 0 },
         iconTones = { idle = { 0.85, 0.85, 0.85 }, hover = { 1, 1, 1 }, on = { 1, 1, 1 }, off = { 0.5, 0.5, 0.5 } },
     },
 }, true)
