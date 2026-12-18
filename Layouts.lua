@@ -123,8 +123,29 @@ function Layouts.TogglePopup(f)
     if Layouts.PopupShown(f) then Layouts.ClosePopup(f) else Layouts.OpenPopup(f) end
 end
 
--- The button and the popup frame (the activity list is placed into it).
+local QUEUE_KEYS = { "tank", "healer", "dps", "any" }
+
+local function createQueuePicker(f)
+    local q = CreateFrame("Frame", nil, f)
+    q.label = Controls.Text(q, "small")
+    q.label.sizeKey = "buttonTextSize"
+    for _, key in ipairs(QUEUE_KEYS) do
+        local roleID = ns.Roles.ID[key]
+        local b = Controls.Chip(q, {
+            iconTexture = roleID and ns.Rows.RoleTexture(roleID),
+            onClick = function() ns.ListingPanel.ChooseRole(key) end,
+            tip = function() return key == "any" and L.TIP_QUEUE_ANY or L.TIP_QUEUE_AS end,
+        })
+        b:RegisterForClicks("LeftButtonUp")
+        b.mark = Controls.RadioMark(b, 11)
+        b.mark:SetPoint("LEFT", 4, 0)
+        q[key] = b
+    end
+    return q
+end
+
 function Layouts.Create(f)
+    f.queue = createQueuePicker(f)
     f.activity = Controls.Button(f, { text = "", icon = "ChevronDown",
         onClick = function() Layouts.TogglePopup(f) end, tip = function() return L.TIP_ACTIVITY_BUTTON end })
     local tips = { ALL = "TIP_VIEW_ALL", GROUP = "TIP_VIEW_GROUP", PLAYER = "TIP_VIEW_PLAYER" }
@@ -196,6 +217,38 @@ function Layouts.ColumnShown()
     return Layouts.Current() == "DETAILS" and ns.Detail.Row() ~= nil
 end
 
+-- Keep my solo listing choices separate from the player search filter.
+local function queueRow(f, x, y, width)
+    local q = f.queue
+    local allowed, selected, any = ns.Roles.Allowed(), ns.Roles.Selected(), ns.Roles.IsAny()
+    local h = math.max(Controls.ChipHeight(), S("buttonTextSize") + 4)
+    Controls.Restyle(q.label, Controls.TEXT)
+    q.label:SetText(L.QUEUE_AS)
+    at(q.label, q, 0, 0, nil, h)
+    local offset, top = math.ceil(q.label:GetStringWidth()) + 7, 0
+    for _, key in ipairs(QUEUE_KEYS) do
+        local b = q[key]
+        b:SetShown(key == "any" or allowed[key])
+        if b:IsShown() then
+            b:SetLabel(key == "any" and L.QUEUE_ANY or L[ns.Roles.LABEL[key]])
+            b:SetOn((key == "any" and any) or (not any and selected[key]))
+            b.mark:SetChecked(b.on)
+            local icon = b.icon and math.min(18, h - 4) or 0
+            if b.icon then b.icon:SetSize(icon, icon) end
+            b.label:ClearAllPoints()
+            b.label:SetPoint("LEFT", b, "LEFT", 18 + icon + (b.icon and 2 or 0), 0)
+            local w = math.ceil(b.label:GetStringWidth()) + icon + (b.icon and 25 or 23)
+            if offset + w > width then top, offset = top + h + 3, 0 end
+            at(b, q, offset, top, w, h)
+            offset = offset + w + 4
+        end
+    end
+    at(q, f, x, y, width, top + h)
+    if offset + f.fold:GetWidth() > width then top = top + h + 3 end
+    at(f.fold, f, x + width - f.fold:GetWidth(), y + top + math.floor((h - f.fold:GetHeight()) / 2))
+    return y + top + h + GAP
+end
+
 -- Search modes and personal rating filter stay visible with the form folded.
 local function toolbar(f, x, y, width, folded)
     local W = ns.Window
@@ -216,7 +269,7 @@ local function toolbar(f, x, y, width, folded)
     if W.View() == "ALL" and S("showPlayers") then
         local filter = W.RoleFilter()
         local picker = f.filters.chips.role
-        picker:SetLabel(filter and L.PLAYER_ROLE_CHOICE:format(L[ns.Roles.LABEL[filter]]) or L.ANY_ROLE)
+        picker:SetLabel(filter and L.PLAYER_ROLE_CHOICE:format(L[ns.Roles.LABEL[filter]]) or L.PLAYER_FILTER)
         picker:SetOn(filter ~= nil)
         picker:Fit()
         controls[#controls + 1] = picker
@@ -226,11 +279,12 @@ local function toolbar(f, x, y, width, folded)
     f.safe:SetChecked(S("hideLowRatings"))
     f.safe:Fit()
     controls[#controls + 1] = f.safe
-    local create = folded and W.View() ~= "GROUP" and f.listing.pill.kind == "NONE"
+    local showQueue = folded and W.View() ~= "PLAYER" and not (IsInGroup and IsInGroup())
+    local create = folded and f.listing.pill.kind == "NONE"
     f.fold:SetLabel((folded and "+ " or "– ") .. (create and L.CREATE_LISTING or L.MY_LISTING))
     f.fold:SetOn(not folded)
     f.fold:Fit()
-    controls[#controls + 1] = f.fold
+    if not showQueue then controls[#controls + 1] = f.fold end
     local offset, lineH = 0, math.max(Controls.ButtonHeight(), Controls.ChipHeight())
     for _, item in ipairs(controls) do
         local w = item:GetWidth()
@@ -240,6 +294,8 @@ local function toolbar(f, x, y, width, folded)
         offset = offset + w + (item == f.views.PLAYER and 12 or 5)
     end
     f.folded = folded
+    if showQueue then return queueRow(f, x, y + lineH + 3, width) end
+    f.queue:Hide()
     return y + lineH + GAP
 end
 

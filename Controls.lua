@@ -206,7 +206,7 @@ end
 -- A chip: a small toggle with a gold edge when on. Width follows the text.
 function Controls.Chip(parent, opts)
     local c = Controls.Button(parent, { text = opts.text, size = opts.size or "chip", onClick = opts.onClick,
-        tip = opts.tip, icon = opts.icon })
+        tip = opts.tip, icon = opts.icon, iconTexture = opts.iconTexture })
     function c.Fit(self)
         self.fitted = true
         local icon = self.icon and (self.icon:GetWidth() + 16) or 14

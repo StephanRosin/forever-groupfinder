@@ -40,6 +40,69 @@ return function(t)
     -- From All it must be possible to evaluate both kinds of listing.
     if not f.folded then click(f.fold) end
     check("All is the initial view", W.View(), "ALL")
+    do
+        local oldRoles, oldAvailable = ForeverGroupFinderChar.roles, UnitGetAvailableRoles
+        local oldLive, oldSaved, oldPosted = C_LFGListRoles.GetRoles, lfg.savedRoles, lfg.roles
+        local q, form = f.queue, f.listing
+        local creates, updates, removed = #lfg.creates, #lfg.updates, lfg.removed
+        UnitGetAvailableRoles = function() return false, true, true end
+        ns.Roles.Set({ healer = true })
+        W.SetRoleFilter("healer")
+        check("solo queue directly in All", q:IsVisible() and q.label:GetText(), "Queue as")
+        check("only playable roles and Any", q.healer:IsShown() and q.dps:IsShown() and q.any:IsShown() and not q.tank:IsShown(), true)
+        check("preselected healer", q.healer.mark:GetChecked(), true)
+        click(q.dps)
+        check("DPS replaces healer", ns.Roles.Text(), "DPS")
+        check("my role independent from player filter", W.RoleFilter(), "healer")
+        check("room filter follows my role", f.filters.chips.room.text:GetText(), "Room for DPS")
+        check("cannot pick unavailable tank", ns.Roles.Choose("tank"), false)
+        click(q.any)
+        check("any role selected exclusively", q.any.mark:GetChecked() and not q.dps.on and not q.healer.on, true)
+        check("any role expands in whispers", ns.Listing.Expand("{role}"), "Healer/DPS")
+        check("no automatic post or update", #lfg.creates + #lfg.updates, creates + updates)
+        click(f.views.GROUP)
+        check("group browser retains my choice", q:IsVisible() and q.any.on, true)
+        click(f.fold)
+        check("form mirrors my choice", not q:IsShown() and form.anyRole.on, true)
+        click(form.roles.healer)
+        check("leaving Any selects only the clicked role", ns.Roles.Text(), "Healer")
+        click(form.anyRole)
+        local oldStyle = ns.Playstyle.Selected()
+        click(form.styles[2])
+        click(form.post)
+        check("Any posts once", #lfg.creates, creates + 1)
+        check("Any posts class flags only", lfg.roles.healer and lfg.roles.dps and not lfg.roles.tank, true)
+        lfg.active.duration = 1200
+        M.Fire("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+        ns.Listing.roles = nil  -- simulate reload with a live solo listing
+        lfg.savedRoles = { dps = true }
+        C_LFGListRoles.GetRoles = function() return lfg.roles end
+        click(f.fold)
+        click(q.dps)
+        check("after reload a different role needs Update", form.post.mode, "UPDATE")
+        check("selection leaves live roles untouched", lfg.roles.healer and #lfg.updates == updates, true)
+        click(f.fold)
+        click(form.post)
+        check("DPS update sent", #lfg.updates, updates + 1)
+        check("DPS update clears healer", lfg.roles.dps and not lfg.roles.healer, true)
+        check("role edit never removed the listing", lfg.removed, removed)
+        lfg.active = nil
+        M.Fire("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+        click(f.views.ALL)
+        UnitGetAvailableRoles = function() return false, false, true end
+        click(q.any)
+        check("Any for pure DPS stays explicit", q.any.on and ns.Roles.Text(), "DPS")
+        click(q.dps)
+        check("explicit DPS selectable again", q.dps.on and not q.any.on, true)
+        M.state.group = true
+        W.ListingChanged()
+        check("no solo selector in a party", q:IsShown(), false)
+        M.state.group = nil
+        ForeverGroupFinderChar.roles, UnitGetAvailableRoles = oldRoles, oldAvailable
+        C_LFGListRoles.GetRoles, lfg.savedRoles, lfg.roles = oldLive, oldSaved, oldPosted
+        ns.Playstyle.Set(oldStyle)
+        W.SetRoleFilter(nil)
+    end
     check("All counts only recruitable players", f.views.PLAYER.label:GetText(), "Players (3)")
     check("All shows the group minimum", row(81).entry.ratedName, "Risk")
     check("All excludes own player listing", row(86), nil)

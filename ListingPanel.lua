@@ -22,11 +22,7 @@ local EDIT_ICON = "Interface\\Buttons\\UI-GuildButton-PublicNote-Up"   -- a penc
 local PILL_PAD = 6   -- the status pill's sides
 local ROLE_SIZE = 28              -- a role icon toggle
 local LABEL_MIN, LABEL_MAX, COL_GAP = 44, 96, 8   -- the label column
-local ROLE_ID = { tank = "TANK", healer = "HEALER", dps = "DAMAGER" }
 local BUTTON_GAP = 4
-local ROLE_KEYS = { "tank", "healer", "dps" }
-local ROLE_LABEL = { tank = "ROLE_TANK", healer = "ROLE_HEALER", dps = "ROLE_DAMAGER" }
-
 local p
 local warning = false      -- the expiry warning is showing
 
@@ -74,10 +70,18 @@ end
 
 -- Click paths --------------------------------------------------------------------------------
 
-function Panel.ToggleRole(key)
-    ns.Roles.Toggle(key)
-    ns.Window.Rebuild()          -- room for me depends on my roles
-    ns.Window.ListingChanged()
+-- On reload we may have a listing without a local copy of its posted
+-- roles. Keep a baseline before editing so the action becomes Update.
+function Panel.ChooseRole(key, toggle)
+    if solo() and not Listing.roles and ns.Finder.ActiveEntry() then
+        Listing.roles = ns.Finder.CurrentRoles() or Panel.Roles()
+    end
+    if toggle and not ns.Roles.IsAny() then
+        ns.Roles.Toggle(key)
+    else
+        ns.Roles.Choose(key)
+    end
+    ns.Window.Rebuild()  -- includes the listing, room filter and results
 end
 
 local function sameActivities(a, b)
@@ -97,7 +101,10 @@ function Panel.Changed()
     if not state.active then return false end
     local ids = ns.Window.CheckedList()
     if not sameActivities(ids, state.activityIDs) then return true end
-    if solo() and type(Listing.roles) == "table" and not ns.Roles.Same(Panel.Roles(), Listing.roles) then return true end
+    if solo() then
+        local posted = Listing.roles or ns.Finder.CurrentRoles()
+        if posted and not ns.Roles.Same(Panel.Roles(), posted) then return true end
+    end
     if ns.Playstyle.Required() then
         local entry = ns.Finder.ActiveEntry()
         local listed = entry and entry.generalPlaystyle   -- plain: Finder converted the entry
@@ -139,7 +146,7 @@ end
 function Panel.Extend()
     local state = Listing.State()
     if not state.active then return false end
-    local ok = Listing.Post(state.activityIDs, Listing.roles, playstyle())
+    local ok = Listing.Post(state.activityIDs, solo() and Listing.roles or nil, playstyle())
     if ok then warning = false else ns.Print(L.POST_FAILED) end
     ns.Window.ListingChanged()
     return ok
@@ -272,9 +279,11 @@ function Panel.Refresh()
         Controls.Restyle(p.commentText, Controls.DIM)
         p.commentText:SetText(L.NO_COMMENT)
     end
-    local r = Panel.Roles()
-    for _, k in ipairs(ROLE_KEYS) do
-        p.roles[k].on = r[k] == true
+    local r, any = Panel.Roles(), ns.Roles.IsAny()
+    p.anyRole:SetLabel(L.QUEUE_ANY)
+    p.anyRole:SetOn(any)
+    for _, k in ipairs(ns.Roles.KEYS) do
+        p.roles[k].on = not any and r[k] == true
         paintRole(p.roles[k])
     end
     p.hint:SetText(L.HINT_TICK_ACTIVITIES)
@@ -337,11 +346,11 @@ function Panel.Layout(width)
     y = y + h + GAP
     -- Roles: the icons my class can play, then the check box (next line when
     -- it does not fit).
-    local roleSize = math.max(ROLE_SIZE, bh)
+    local roleSize = math.max(ROLE_SIZE, bh, ch)
     label("ROLES", y, roleSize)
     local rx = 0
     local allowed = ns.Roles.Allowed()
-    for _, k in ipairs(ROLE_KEYS) do
+    for _, k in ipairs(ns.Roles.KEYS) do
         local b = p.roles[k]
         b:SetShown(allowed[k])
         if allowed[k] then
@@ -351,6 +360,13 @@ function Panel.Layout(width)
             rx = rx + roleSize + BUTTON_GAP
         end
     end
+    local anyW = p.anyRole:Fit()
+    if rx + anyW > vw then
+        y, rx = y + roleSize + GAP, 0
+    end
+    p.anyRole:ClearAllPoints()
+    p.anyRole:SetPoint("LEFT", p, "TOPLEFT", vx + rx, -y - roleSize / 2)
+    rx = rx + anyW
     local roomW = p.roomOnly:Fit()
     p.roomOnly:ClearAllPoints()
     p.roomOnly:SetShown(ns.Window.View() == "ALL")
@@ -451,13 +467,13 @@ local function roleToggle(k)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetPoint("TOPLEFT", 2, -2)
     b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
-    b.icon:SetTexture(ns.Rows.RoleTexture(ROLE_ID[k]))
+    b.icon:SetTexture(ns.Rows.RoleTexture(ns.Roles.ID[k]))
     b.ring = Controls.Outline(b, { 0, 0, 0, 0 }, "OVERLAY")
     b.roleKey = k
-    b:SetScript("OnClick", function() Panel.ToggleRole(k) end)
+    b:SetScript("OnClick", function() Panel.ChooseRole(k, true) end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(L[ROLE_LABEL[k]], Controls.GOLD[1], Controls.GOLD[2], Controls.GOLD[3])
+        GameTooltip:AddLine(L[ns.Roles.LABEL[k]], Controls.GOLD[1], Controls.GOLD[2], Controls.GOLD[3])
         GameTooltip:AddLine(L.TIP_ROLES, 1, 1, 1, true)
         GameTooltip:Show()
     end)
@@ -484,7 +500,10 @@ function Panel.Create(parent)
         onClick = function(_, mouse) Panel.Action(mouse) end })
     p.remove = Controls.Chip(p, { onClick = Panel.Remove, tip = function() return L.TIP_REMOVE end })
     p.roles = {}
-    for _, k in ipairs(ROLE_KEYS) do p.roles[k] = roleToggle(k) end
+    for _, k in ipairs(ns.Roles.KEYS) do p.roles[k] = roleToggle(k) end
+    p.anyRole = Controls.Chip(p, { onClick = function() Panel.ChooseRole("any") end,
+        tip = function() return L.TIP_QUEUE_ANY end })
+    p.anyRole:RegisterForClicks("LeftButtonUp")
     p.styles = {}
     for _, v in ipairs(ns.Playstyle.VALUES) do
         p.styles[v] = Controls.Chip(p, { text = "", onClick = function() Panel.SetPlaystyle(v) end,

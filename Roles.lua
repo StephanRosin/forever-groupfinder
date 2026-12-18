@@ -1,7 +1,7 @@
 local ADDON, ns = ...
 local L = ns.L
 
--- My roles: the role toggles in "My listing" are the one source of them.
+-- Shared by the quick role picker, listing editor, room filter and whispers.
 -- Only roles the class can play are offered (UnitGetAvailableRoles, else a
 -- table per class). The selection is stored per character; until the player
 -- picks one it comes from Blizzard's saved listing roles, else the group
@@ -76,9 +76,27 @@ local function default(allowed)
     return clean(firstAllowed(allowed), allowed)
 end
 
+-- Store the choice separately from the resolved flags, even for DPS-only
+-- classes. The client only ever sees the resolved table.
+function Roles.IsAny()
+    return store().roles == "any"
+end
+
+function Roles.Choose(key)
+    if key == "any" then
+        store().roles = "any"
+    elseif Roles.Allowed()[key] then
+        store().roles = { [key] = true }
+    else
+        return false
+    end
+    return true
+end
+
 -- My selected roles as { tank, healer, dps } (a copy), never empty.
 function Roles.Selected()
     local allowed = Roles.Allowed()
+    if Roles.IsAny() then return allowed end
     local set = clean(store().roles, allowed)
     if not any(set) then set = default(allowed) end
     return set
@@ -102,9 +120,9 @@ end
 
 -- "TANK", "HEALER", "DAMAGER" in that order.
 function Roles.List()
-    local out = {}
+    local out, selected = {}, Roles.Selected()
     for _, k in ipairs(Roles.KEYS) do
-        if Roles.Selected()[k] then out[#out + 1] = Roles.ID[k] end
+        if selected[k] then out[#out + 1] = Roles.ID[k] end
     end
     return out
 end

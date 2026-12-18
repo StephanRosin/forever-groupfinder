@@ -351,19 +351,23 @@ function Finder.CreateOrUpdate(entry)
     return ok
 end
 
--- The roles Blizzard's finder remembers for a solo listing (GetSavedRoles,
--- else GetRoles) as { tank, healer, dps }; nil when it has none.
+local function readRoles(getter)
+    if type(getter) ~= "function" then return nil end
+    local ok, r = pcall(getter)
+    if not ok or type(r) ~= "table" then return nil end
+    local out = { tank = plain(r.tank) == true, healer = plain(r.healer) == true, dps = plain(r.dps) == true }
+    if out.tank or out.healer or out.dps then return out end
+end
+
+-- Prefer remembered roles for a new listing, live roles for an existing one.
 function Finder.SavedRoles()
     if not C_LFGListRoles then return nil end
-    for _, getter in ipairs({ C_LFGListRoles.GetSavedRoles, C_LFGListRoles.GetRoles }) do
-        local ok, r = false, nil
-        if type(getter) == "function" then ok, r = pcall(getter) end
-        if ok and type(r) == "table" then
-            local out = { tank = plain(r.tank) == true, healer = plain(r.healer) == true, dps = plain(r.dps) == true }
-            if out.tank or out.healer or out.dps then return out end
-        end
-    end
-    return nil
+    return readRoles(C_LFGListRoles.GetSavedRoles) or readRoles(C_LFGListRoles.GetRoles)
+end
+
+function Finder.CurrentRoles()
+    if not C_LFGListRoles then return nil end
+    return readRoles(C_LFGListRoles.GetRoles) or readRoles(C_LFGListRoles.GetSavedRoles)
 end
 
 function Finder.Remove()

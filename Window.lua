@@ -490,7 +490,7 @@ function Window.LayoutFilters()
     rb:SetWidth(math.floor(widest + 34))
     Window.UpdateRefresh()
     local items = { rb }
-    chips.room:SetLabel(L.ROOM_SHORT:format(ns.Roles.Text()))
+    chips.room:SetLabel(ns.Roles.IsAny() and L.ROOM_ME or L.ROOM_SHORT:format(ns.Roles.Text()))
     chips.room:SetChecked(S("filterMyRole"))
     local showRoom = view == "GROUP" or (view == "ALL" and f.folded)
     chips.room:SetShown(showRoom)
