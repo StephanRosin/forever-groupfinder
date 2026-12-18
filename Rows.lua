@@ -220,8 +220,8 @@ function Rows.TooltipLines(row, elapsed)
         local r, g, b = Rows.ClassColor(m.classFile)
         add(left, { r, g, b }, table.concat(parts, " - "))
     end
-    if row.kind == "GROUP" then add(ns.Ratings.Coverage(row), Controls.DIM) end
     if row.stars and row.kind == "GROUP" then
+        add(ns.Ratings.Coverage(row), Controls.DIM)
         add(L.LOWEST_MEMBER:format(row.ratedName, ns.Ratings.Score(row.stars)), Controls.GOLD)
         if row.ratedName ~= row.leader then
             local r = ns.Ratings.Get(row.ratedName)
@@ -359,7 +359,7 @@ end
 local function dimmable(row)
     local list = {}
     for _, key in ipairs({ "activity", "leaderName", "levels", "count", "more", "tag", "comment", "age", "style", "strike", "level", "class", "name", "pin",
-        "area", "invite", "score", "coverage", "note", "zone", "whisper", "templates" }) do
+        "area", "invite", "score", "ratedMember", "note", "zone", "whisper", "templates" }) do
         if row[key] then list[#list + 1] = row[key] end
     end
     for _, group in ipairs({ row.squares, row.roles, row.chips }) do
@@ -570,7 +570,7 @@ local function newGroup(parent)
     row.activity.sizeKey = "nameSize"   -- the title no larger than a name
     row.leaderName = Controls.Text(row, "name")
     row.score = Controls.Text(row, "small")
-    row.coverage = Controls.Text(row, "small")
+    row.ratedMember = Controls.Text(row, "small")
     row.levels = Controls.Text(row, "small")
     row.count = Controls.Text(row, "small")
     row.squares = {}
@@ -620,6 +620,36 @@ local function tagText(entry)
     return ""
 end
 
+local function scoreColor(stars)
+    return stars and stars <= ns.Ratings.LOW and Controls.RED or Controls.DIM
+end
+
+-- Show the lowest known score beside the party, not beside its leader.
+-- Only a warning needs the member name in the list. The tooltip has the breakdown.
+local function groupRating(row, entry, x, right)
+    row.ratedMember:Hide()
+    row.score:Hide()
+    if not entry.stars then return x end
+    row.ratedMember:SetWidth(0)
+    Controls.Restyle(row.score, scoreColor(entry.stars))
+    row.score:SetText(ns.Ratings.Score(entry.stars))
+    row.score:ClearAllPoints()
+    row.score:SetPoint("LEFT", row, "LEFT", x, 0)
+    row.score:Show()
+    x = x + math.ceil(row.score:GetStringWidth()) + PAD
+    if entry.stars <= ns.Ratings.LOW and entry.ratedName and entry.ratedName ~= entry.leader and right - x >= 56 then
+        local label = row.ratedMember
+        Controls.Restyle(label, Controls.DIM)
+        label:SetText(entry.ratedName)
+        label:SetWidth(math.min(100, right - x, math.ceil(label:GetStringWidth()) + 2))
+        label:ClearAllPoints()
+        label:SetPoint("LEFT", row, "LEFT", x, 0)
+        label:Show()
+        x = x + label:GetWidth() + PAD
+    end
+    return x
+end
+
 local function layoutGroup(row, entry, width, elapsed)
     local h = S("rowHeight")
     row:SetSize(width, h)
@@ -648,44 +678,24 @@ local function layoutGroup(row, entry, width, elapsed)
     local nameW = width < 380 and math.min(78, width - 225) or LEADER_W
     row.leaderName:SetWidth(nameW)
     x = x + nameW + PAD
-    Controls.Restyle(row.score, entry.stars and entry.stars <= ns.Ratings.LOW and Controls.RED or Controls.GOLD)
-    local score = ns.Ratings.Score(entry.stars)
-    row.score:SetText(entry.stars and L.SCORE_MIN:format(score) or score)
-    row.score:ClearAllPoints()
-    row.score:SetPoint("LEFT", row, "LEFT", x, 0)
-    x = x + 62
-    local other = entry.ratedName and entry.ratedName ~= entry.leader
-    local compactName = other and width >= 460 and width < 600
-    if width >= 600 or compactName then
-        local label = ns.Ratings.Coverage(entry)
-        if width < 760 and other then label = entry.ratedName end
-        if width >= 760 and entry.ratedName then label = entry.ratedName .. " · " .. label end
-        Controls.Restyle(row.coverage, Controls.DIM)
-        row.coverage:SetText(label)
-        row.coverage:SetWidth(compactName and 62 or width >= 760 and math.min(188, width - 610) or 94)
-        row.coverage:ClearAllPoints()
-        row.coverage:SetPoint("LEFT", row, "LEFT", x, 0)
-        x = x + row.coverage:GetWidth() + PAD
-    end
-    row.coverage:SetShown(width >= 600 or compactName or false)
-    local showLevel = width >= 430 and not compactName
+    local showLevel = width >= 430
     row.levels:SetShown(showLevel)
     if showLevel then
         row.levels:ClearAllPoints()
         row.levels:SetPoint("LEFT", row, "LEFT", x, 0)
-        local levelWidth = width >= 460 and width < 600 and 62 or LEVELS_W
-        row.levels:SetWidth(levelWidth)
+        row.levels:SetWidth(LEVELS_W)
         row.levels:SetText(facts.minLevel and (facts.minLevel == facts.maxLevel and tostring(facts.minLevel)
             or L.LEVEL_RANGE:format(facts.minLevel, facts.maxLevel)) or "")
-        x = x + levelWidth + PAD
+        x = x + LEVELS_W + PAD
     end
     row.count:ClearAllPoints()
     row.count:SetPoint("LEFT", row, "LEFT", x, 0)
     row.count:SetWidth(COUNT_W)
     row.count:SetText(facts.max > 0 and L.MEMBER_COUNT:format(facts.count, facts.max) or tostring(facts.count))
     x = x + COUNT_W + PAD
-    x = x + layoutSquares(row, entry, x, width)
+    x = x + layoutSquares(row, entry, x, width - 26)
     local right = width - AGE_W - PAD
+    x = groupRating(row, entry, x, right)
     local tag = tagText(entry)
     row.tag:ClearAllPoints()
     row.tag:SetPoint("LEFT", row, "LEFT", x, 0)
@@ -752,6 +762,16 @@ local function newChip(row)
     return chip
 end
 
+-- Keep the hit target, but only draw the rating control on hover.
+local function paintRating(row)
+    local b = row.score
+    local stars = row.entry and row.entry.stars
+    local hovered = b.hover and not b.off
+    b.bg:SetShown(hovered or false)
+    for _, edge in ipairs(b.edges) do edge:SetShown(hovered or false) end
+    b.label:SetShown(stars ~= nil or (not b.off and (hovered or row.hover:IsShown())))
+end
+
 local function newPlayer(parent)
     local row = newBase(parent)
     row.roles = {}
@@ -795,6 +815,11 @@ local function newPlayer(parent)
         local value = rating and (ns.Ratings.Stars(rating.stars) .. "\n" .. rating.note) or L.UNRATED
         return entry.leader .. "  " .. value .. "\n" .. L.RATE_MEMBER
     end })
+    local function refreshRating() paintRating(row) end
+    row:HookScript("OnEnter", refreshRating)
+    row:HookScript("OnLeave", refreshRating)
+    row.score:HookScript("OnEnter", refreshRating)
+    row.score:HookScript("OnLeave", refreshRating)
     row.note = Controls.Text(row, "small")
     row.zone = Controls.Text(row, "small")
     return row
@@ -872,7 +897,7 @@ local function layoutChips(row, entry, x, top, bottom, w)
     row.more:SetText(#ids > shown and L.MORE_MEMBERS:format(#ids - shown) or "")
     row.shownChips, row.chipLines = shown, line
     if #ids > shown then used2 = w end
-    return used2, line == 1 and used or w
+    return used2
 end
 
 -- In recruitment view keep actions in fixed columns. The name, personal
@@ -946,16 +971,15 @@ local function playerActions(row, entry, width, y, stack)
     return right
 end
 
+local SCORE_W = 30
 local function playerRating(row, entry, x, y)
     row.score:ClearAllPoints()
-    row.score:SetPoint("LEFT", row, "LEFT", x, y)
-    row.score:SetWidth(44)
-    row.score.muted = ns.Window.View() == "ALL"
-    row.score:SetLabel(ns.Ratings.Score(entry.stars, true))
+    row.score:SetPoint("LEFT", row, "LEFT", x, math.min(y, (row:GetHeight() - row.score:GetHeight()) / 2))
+    row.score:SetWidth(SCORE_W)
+    row.score:SetLabel(entry.stars and ns.Ratings.Score(entry.stars) or ns.Ratings.RateIcon())
     row.score:SetOff(type(entry.leader) ~= "string" or entry.own, L.UNKNOWN_PLAYER)
-    Controls.Color(row.score.label, entry.stars and entry.stars <= ns.Ratings.LOW and Controls.RED or Controls.GOLD)
-    row.score:Show()
-    return x + row.score:GetWidth() + PAD
+    Controls.Color(row.score.label, scoreColor(entry.stars))
+    paintRating(row)
 end
 
 local function recruitRow(row, entry, width, elapsed)
@@ -973,6 +997,8 @@ local function recruitRow(row, entry, width, elapsed)
     local area = entry.area
     if type(area) ~= "string" or area == "" then area = L.UNKNOWN_AREA end
     local note = rating and rating.note ~= "" and rating.note or nil
+    Controls.Restyle(row.note, Controls.DIM)
+    row.note:SetText(note or "")
     row.style:Hide()
     row.more:Hide()
     for _, c in ipairs(row.chips) do c:Hide() end
@@ -986,16 +1012,15 @@ local function recruitRow(row, entry, width, elapsed)
     setClassIcon(row.class, m.classFile)
     row.class:SetSize(14, 14)
     place(row.class, x, y + gap)
-    local scoreW = 44
-    local nameW = math.min(narrow and 215 or 175, width - x - scoreW - 14)
+    local nameW = math.min(narrow and 215 or 175, width - x - SCORE_W - 14)
     local scoreX = x + nameW
     place(row.name, x + 18, y + gap, nameW - 20)
     row.name:SetText(type(name) == "string" and name or L.UNKNOWN_PLAYER)   -- plain: Finder converted this player
     if S("classColorNames") then row.name:SetTextColor(Rows.ClassColor(m.classFile)) end
-    playerRating(row, entry, scoreX, y)
+    playerRating(row, entry, math.min(scoreX, x + 22 + row.name:GetStringWidth()), y + gap)
     local actionsY = narrow and (-h / 2 + Controls.ButtonHeight() / 2 + 3) or 0
     local right = playerActions(row, entry, width, actionsY, false)
-    local areaX = narrow and x or scoreX + scoreW + 12
+    local areaX = narrow and x or scoreX + SCORE_W + 12
     local areaW = narrow and (scoreX - x - 4) or math.min(196, right - areaX - 4)
     place(row.pin, areaX, y - gap)
     place(row.area, areaX + 16, y - gap, areaW - 16)
@@ -1009,12 +1034,10 @@ local function recruitRow(row, entry, width, elapsed)
             row.area:SetText((entry.inDungeon and (L.INSIDE .. " ·") or L.ZONE_SHORT) .. " " .. area)
         end
         place(row.age, PAD, actionsY, AGE_W)
-        Controls.Restyle(row.note, note and Controls.GOLD or Controls.DIM)
-        row.note:SetText(note or (rating and L.NO_NOTE or L.UNRATED))
         place(row.note, PAD * 2 + AGE_W, actionsY, right - PAD * 2 - AGE_W)
-        row.note:SetShown(right - PAD * 2 - AGE_W >= 38)
+        row.note:SetShown(note ~= nil and right - PAD * 2 - AGE_W >= 38)
         row.comment:Hide()
-        local extra = scoreX + scoreW + PAD
+        local extra = scoreX + SCORE_W + PAD
         if width - extra > 84 then
             row.style:SetJustifyH("LEFT")
             row.style:SetText((entry.target and Activities.Name(entry.target)) or Rows.ActivityText(entry.activityIDs))
@@ -1025,9 +1048,8 @@ local function recruitRow(row, entry, width, elapsed)
         place(row.zone, areaX, gap, areaW)
         place(row.age, right - AGE_W, gap, AGE_W)
         row.zone:SetWidth(math.max(1, math.min(areaW, right - AGE_W - areaX)))
-        Controls.Restyle(row.note, note and Controls.GOLD or Controls.DIM)
-        row.note:SetText(note or (rating and L.NO_NOTE or L.UNRATED))
         place(row.note, x, -gap, nameW)
+        row.note:SetShown(note ~= nil)
         local extra = areaX + areaW + PAD
         row.comment:SetText(type(entry.comment) == "string" and entry.comment or "")   -- plain: Finder converted this row
         place(row.comment, extra, -gap, right - extra)
@@ -1095,7 +1117,7 @@ local function layoutPlayer(row, entry, width, elapsed)
     row.area:SetText(area)
     Controls.Color(row.area, entry.destination and Controls.GREEN or Controls.TEXT)
     -- Leave a full chip and the score reachable at every width.
-    local leftW = math.min(width >= 720 and S("abbreviate") and 188 or PLAYER_LEFT_W, right - x - 50 - 56)
+    local leftW = math.min(width >= 720 and S("abbreviate") and 188 or PLAYER_LEFT_W, right - x - SCORE_W - PAD - 56)
     row.name:ClearAllPoints()
     row.name:SetPoint("TOPLEFT", row, "TOPLEFT", nx, top)
     row.name:SetWidth(leftW - ICON - 4)
@@ -1109,20 +1131,12 @@ local function layoutPlayer(row, entry, width, elapsed)
         row.area:SetText(entry.area)
     end
     -- Chips over the comment.
-    local bx = playerRating(row, entry, x + leftW, 0)
+    playerRating(row, entry, math.min(x + leftW, nx + row.name:GetStringWidth() + 4), top + h / 2 - 7)
+    local bx = x + leftW + SCORE_W + PAD
     local bw = right - bx
     -- The comment after the chips on line 2 while room remains (cut off
     -- with "..."), else only in the tooltip.
-    local used2, used1 = layoutChips(row, entry, bx, top, bottom, bw)
-    local rating = ns.Ratings.Get(entry.leader)
-    if rating and rating.note ~= "" and bw - used1 >= 68 then
-        row.note:ClearAllPoints()
-        row.note:SetPoint("TOPLEFT", row, "TOPLEFT", bx + used1 + PAD, top)
-        row.note:SetWidth(bw - used1 - PAD)
-        Controls.Restyle(row.note, Controls.GOLD)
-        row.note:SetText(rating.note)
-        row.note:Show()
-    end
+    local used2 = layoutChips(row, entry, bx, top, bottom, bw)
     used2 = used2 or 0
     local roomLeft = bw - used2
     row.comment:ClearAllPoints()
@@ -1163,6 +1177,8 @@ function Rows.NewPool(parent)
         row:Hide()
         row.entry = nil
         row.divEntry = nil
+        if row.hover then row.hover:Hide() end
+        if row.kind == "PLAYER" then row.score.hover = nil end
         table.insert(self.free[row.kind], row)
     end
     function pool.ReleaseAll(self)

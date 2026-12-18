@@ -33,7 +33,18 @@ return function(t)
     scroll:SetVerticalScroll(scroll.contentHeight - scroll.viewHeight)
     check("scroll reaches last player", last().entry.id, W.Built().players[100].id)
     local id = last().entry.id
-    local made = f.pool.made
+    local player = last().entry.leader
+    ns.Ratings.Set(player, 2, "Test")
+    W.Rebuild()
+    check("rating at the end of the list", last().score.label:IsShown(), true)
+    last().score:GetScript("OnEnter")(last().score)
+    scroll:SetVerticalScroll(scroll.contentHeight - 3 * scroll.viewHeight)
+    for _, widget in ipairs(f.pool.used) do
+        check("reused player frame has no stale rating or hover", widget.score.label:IsShown() or widget.score.bg:IsShown(), false)
+    end
+    ns.Ratings.Remove(player)
+    W.Rebuild()
+    local made = f.pool.made  -- now includes the extra buffer above the middle rows
     for i = 1, 3 do
         scroll:SetVerticalScroll(0)
         scroll:SetVerticalScroll(scroll.contentHeight - scroll.viewHeight)

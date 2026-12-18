@@ -309,7 +309,6 @@ function Layouts.UpdateSummary(f)
     local inSide = Layouts.Current() == "SIDEBAR" and ns.Window.View() == "ALL"
     if #target > 0 and (not inSide or #fields > 0) then fields[#fields+1] = ns.Rows.ActivityText(target)
     elseif ns.Window.View() == "PLAYER" then fields[#fields+1] = L.PICK_TARGET end
-    if ns.Window.View() == "GROUP" then fields[#fields+1] = L.GROUP_RATING_KEY end
     local missing = ns.ListingPanel.LeaderText()
     local text = table.concat(fields, "   ·   ")
     if missing then

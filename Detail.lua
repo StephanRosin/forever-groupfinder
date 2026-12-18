@@ -99,7 +99,8 @@ function Detail.Lines(row, elapsed)
             { 0.5, 0.82, 1 }, "small")
     end
     local members = type(row.members) == "table" and row.members or {}   -- plain: Finder converted the row
-    heading(L.DETAIL_MEMBERS:format(row.numMembers or #members) .. " · " .. ns.Ratings.Coverage(row))   -- plain: Finder converted this count
+    local title = L.DETAIL_MEMBERS:format(row.numMembers or #members)   -- plain: Finder converted this count
+    heading(row.stars and title .. " · " .. ns.Ratings.Coverage(row) or title)
     if #members > 0 then text(L.MEMBER_HINT, Controls.ACCENT, "small", true) end
     for _, slot in ipairs(Rows.Slots(row)) do
         lines[#lines + 1] = slot.free and { kind = "free", role = slot.role } or { kind = "member", member = slot.member, role = slot.role }

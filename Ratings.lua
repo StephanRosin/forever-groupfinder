@@ -90,9 +90,14 @@ function Ratings.Coverage(row)
     return L.COVERAGE:format(row.ratedCount or 0, row.numMembers or #row.members)   -- plain: Finder converted this count
 end
 
-function Ratings.Score(stars, showEmptyStar)
-    if not stars then return showEmptyStar and star(STAR_OFF) or "—" end
-    return star(stars <= Ratings.LOW and "255:101:85" or STAR_ON) .. stars
+-- A quiet single star in the browser. Keep the full gold scale in the editor.
+function Ratings.Score(stars)
+    if not stars then return "" end
+    return star(stars <= Ratings.LOW and "255:101:85" or "174:171:151") .. stars
+end
+
+function Ratings.RateIcon()
+    return star(STAR_ON)
 end
 
 -- " ★4" after a name in the list; "" when unrated.

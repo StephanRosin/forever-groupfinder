@@ -145,7 +145,11 @@ local function newWidget(name, kind)
         function fs:GetFont() if self._font then return self._font[1], self._font[2], self._font[3] end end
         function fs:SetFont(p, s, f) self._font = { p, s, f }; return true end
         function fs:SetFontObject() end
-        function fs:GetStringWidth() return #(tostring(self._text or "")) * 6 end
+        function fs:GetStringWidth()
+            -- A texture escape (e.g. a star) draws one small icon, not its file path.
+            local visible = tostring(self._text or ""):gsub("|T.-|t", "xx")
+            return #visible * 6
+        end
         -- Wraps at the set width: one line per (width / 6) characters.
         function fs:GetStringHeight()
             local text = tostring(self._text or "")

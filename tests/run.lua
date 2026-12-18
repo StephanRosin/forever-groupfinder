@@ -84,7 +84,7 @@ for _, line in ipairs(tocLines()) do
 end
 check("Interface", toc.Interface, "16001")
 check("Title", toc.Title, "Forever Group Finder")
-check("Version", toc.Version, "1.12.3")
+check("Version", toc.Version, "1.12.4")
 check("saved variables (account)", toc.SavedVariables, "ForeverGroupFinderProfiles")
 check("saved variables (character)", toc.SavedVariablesPerCharacter, "ForeverGroupFinderChar")
 check("compartment click", toc.AddonCompartmentFunc, "ForeverGroupFinder_OnAddonCompartmentClick")
@@ -2034,7 +2034,7 @@ local function detailTexts()
     return table.concat(t, "|")
 end
 check("detail lines", detailTexts(), "Level 18-23|Leader: Grimnar|Listed 1 min ago|Comment|c1"
-    .. "|Members (2) · 0/2 rated|Click a name to rate|F:TANK|F:HEALER|M:Grimnar:DAMAGER|M:Ilvea:DAMAGER")
+    .. "|Members (2)|Click a name to rate|F:TANK|F:HEALER|M:Grimnar:DAMAGER|M:Ilvea:DAMAGER")
 check("single activity: the name only in the title", D.Frame().header.title:GetText() == "The Deadmines"
     and not detailTexts():find("The Deadmines", 1, true), true)
 check("several activities: title first +n, body lists all", (function()
