@@ -84,7 +84,7 @@ for _, line in ipairs(tocLines()) do
 end
 check("Interface", toc.Interface, "16001")
 check("Title", toc.Title, "Forever Group Finder")
-check("Version", toc.Version, "1.10.1")
+check("Version", toc.Version, "1.11.0")
 check("saved variables (account)", toc.SavedVariables, "ForeverGroupFinderProfiles")
 check("saved variables (character)", toc.SavedVariablesPerCharacter, "ForeverGroupFinderChar")
 check("compartment click", toc.AddonCompartmentFunc, "ForeverGroupFinder_OnAddonCompartmentClick")
@@ -1705,6 +1705,7 @@ M.Fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
 -- Rows from results.
 local function result(id, leader, members, extra)
     local r = { searchResultID = id, activityIDs = { 22 }, leaderName = leader, comment = "c" .. id, numMembers = #members,
+        partyGUID = "Party-" .. id, hasSelf = false,
         age = 60, numCharFriends = 0, numBNetFriends = 0, numGuildMates = 0, isDelisted = false }
     for key, v in pairs(extra or {}) do r[key] = v end
     lfg.results[id] = r
@@ -2176,6 +2177,63 @@ local pMenu = M.LastMenu()
 check("player menu keeps invite", M.MenuFind(pMenu, "Invite") ~= nil, true)
 M.MenuClick(M.MenuFind(pMenu, "Invite"))
 check("player menu invite", M.invited[#M.invited], playerEntry.leader)
+end
+do
+    local opened = {}
+    local function reportButton(row)
+        ns.Menu.OpenRowMenu(groupRow, row)
+        return M.MenuFind(M.LastMenu(), "Report player...")
+    end
+    check("no report without Blizzard's dialog", reportButton(groupRow.entry), nil)
+    Enum.ReportType = { GroupFinderPosting = 4 }
+    ReportInfo = { CreateGroupFinderPostingReportInfo = function(_, kind, id)
+        return { reportType = kind, groupFinderSearchResultID = id }
+    end }
+    ReportFrame = { InitiateReport = function(_, info, leader, location, bnet, skipDialog)
+        check("report: from a click", lfg.hardware, true)
+        check("report: posting", info.reportType, Enum.ReportType.GroupFinderPosting)
+        check("report: requires confirmation", skipDialog, nil)
+        opened[#opened + 1] = { id = info.groupFinderSearchResultID, leader = leader }
+    end }
+    click(groupRow, "RightButton")
+    local report = M.MenuFind(M.LastMenu(), "Report player...")
+    check("opening a menu does not report", #opened, 0)
+    menuClick(report)
+    check("report: group listing", opened[1].id, 1)
+    check("report: group leader", opened[1].leader, "Grimnar")
+    menuClick(reportButton(W.Built().players[1]))
+    check("report: solo listing", opened[2].id, 3)
+    check("report: solo player", opened[2].leader, "Solo")
+
+    local solo, member = lfg.results[3], lfg.members[3][1]
+    solo.leaderName, member.name = nil, nil
+    local cached = ns.Finder.Result(3)
+    check("report: cached name still displays", cached.leaderName, "Solo")
+    check("report: cached name alone cannot identify the target", cached.reportPartyGUID, nil)
+    solo.leaderName, member.name = "Solo", "Solo"
+
+    local listing = lfg.results[1]
+    for field, value in pairs({ hasSelf = true, isDelisted = true, partyGUID = "Party-new", leaderName = "Other" }) do
+        local old = listing[field]
+        listing[field] = value
+        M.Fire("LFG_LIST_SEARCH_RESULT_UPDATED", 1)
+        if field == "hasSelf" or field == "isDelisted" then
+            check("report hidden: " .. field, reportButton(groupRow.entry), nil)
+        end
+        menuClick(report)
+        check("report: stale menu blocked for " .. field, #opened, 2)
+        listing[field] = old
+        M.Fire("LFG_LIST_SEARCH_RESULT_UPDATED", 1)
+    end
+    lfg.secret = true
+    menuClick(report)
+    lfg.secret = false
+    lfg.results[1] = nil
+    menuClick(report)
+    check("report: secret or vanished listing blocked", #opened, 2)
+    check("report: explains stale result", M.chat[#M.chat]:find(ns.L.MSG_REPORT_UNAVAILABLE, 1, true) ~= nil, true)
+    lfg.results[1] = listing
+    ReportInfo, ReportFrame, Enum.ReportType = nil, nil, nil
 end
 local key1 = groupRow.entry.key
 M.MenuClick(M.MenuFind(menu, "Hide"))
@@ -3813,7 +3871,7 @@ section("Secret lint")
 local SECRET_FIELDS = {
     "name", "comment", "leaderName", "voiceChat", "numMembers", "age", "level", "class", "classFilename",
     "areaName", "guid", "activityIDs", "activityID", "role", "isLeader", "playerName", "fullName",
-    "requiredItemLevel", "itemLevel", "autoAccept", "isDelisted", "searchResultID", "id", "title",
+    "requiredItemLevel", "itemLevel", "autoAccept", "isDelisted", "hasSelf", "searchResultID", "id", "title",
     "value", "timestamp", "playstyle", "generalPlaystyle",
 }
 -- Every file the TOC loads except the strings.

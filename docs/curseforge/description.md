@@ -34,6 +34,7 @@ A group finder built for **WoW: Forever**. One window replaces Blizzard's group 
 - Comments on your own listing need a **Blizzard account authenticator** — that is a Blizzard rule, not the addon's. Without one, the rest of the listing works as usual.
 
 ## Details and contact
+- Right-click a player or group and choose **Report player...** to open Blizzard's report dialog for that listing. You choose the reason and confirm before anything is sent.
 - Members and free slots, **whisper** (with your own **whisper templates**), mark as **seen**, **hide**, **ignore** — with undo.
 
 ## Leader help

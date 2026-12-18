@@ -169,7 +169,7 @@ rememberSolo = function(r)
     end
 end
 
-function Finder.Result(id)
+local function liveResult(id)
     if not C_LFGList.HasSearchResultInfo(id) then return nil end
     local info = C_LFGList.GetSearchResultInfo(id)
     if not info then return nil end
@@ -235,6 +235,18 @@ function Finder.Result(id)
             if type(r.members[1].name) ~= "string" then r.members[1].name = r.leaderName end
         end
     end
+    if r.numMembers == 1 and first and type(r.leaderName) ~= "string" then r.leaderName = first.name end
+    -- Like Blizzard's browse menu, exclude our own and delisted entries.
+    -- Never identify a report target from the solo cache.
+    if plain(info.hasSelf) == false and r.isDelisted == false and type(r.leaderName) == "string" then
+        r.reportPartyGUID = plain(info.partyGUID)
+    end
+    return r
+end
+
+function Finder.Result(id)
+    local r = liveResult(id)
+    if not r then return nil end
     rememberSolo(r)
     local counts = C_LFGList.GetSearchResultMemberCounts and C_LFGList.GetSearchResultMemberCounts(id)
     if type(counts) == "table" then
@@ -358,6 +370,25 @@ function Finder.CanComment(categoryID)
 end
 
 -- Contact ---------------------------------------------------------------------------
+function Finder.CanReport()
+    return ReportInfo and type(ReportInfo.CreateGroupFinderPostingReportInfo) == "function"
+        and ReportFrame and type(ReportFrame.InitiateReport) == "function"
+        and Enum.ReportType and Enum.ReportType.GroupFinderPosting ~= nil
+end
+
+function Finder.ReportListing(id, partyGUID, leader)
+    -- A live update can replace the target while the menu is open.
+    local current = liveResult(id)
+    if not current or not partyGUID or current.reportPartyGUID ~= partyGUID
+        or current.leaderName ~= leader or not Finder.CanReport() then
+        ns.Print(ns.L.MSG_REPORT_UNAVAILABLE)
+        return
+    end
+    -- The shared dialog is available even when Blizzard's finder hasn't loaded.
+    local report = ReportInfo:CreateGroupFinderPostingReportInfo(Enum.ReportType.GroupFinderPosting, id)
+    ReportFrame:InitiateReport(report, leader)
+end
+
 function Finder.Invite(name)
     C_PartyInfo.InviteUnit(name)
 end

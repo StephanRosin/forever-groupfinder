@@ -45,6 +45,8 @@ Then `/reload` or restart the game.
   purpose and comment, one Post/Update/Remove button, expiry warning and extend.
 - **Details**: members, free slots, whisper and whisper templates, seen, hide,
   ignore with undo.
+- **Report player** opens Blizzard's report dialog for the selected listing.
+  Right-click a player or group, choose **Report player...**, then select a reason and confirm.
 - **Leader help**: missing roles, fitting players, one-click invite.
 - **Themes (beta)**: Classic plus eleven looks (wooden plaque, technology, parchment,
   runestone, stained glass, comic, frost, pixel, Swiss Clean, console, pitwall) for the window and its panels; each

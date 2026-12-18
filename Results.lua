@@ -78,7 +78,7 @@ local function buildRow(r, myRoles)
         seen = Memory.IsSeen(key),
         area = player and first.area or nil,
         roles = player and first.lfgRoles or nil,
-        delisted = r.isDelisted,
+        delisted = r.isDelisted, reportPartyGUID = r.reportPartyGUID,
         voice = r.voiceMode, newPlayerFriendly = r.newPlayerFriendly,
         playstyle = ns.Playstyle.Valid(r.generalPlaystyle) and r.generalPlaystyle or nil,   -- plain: Finder converted the row
         key = key,

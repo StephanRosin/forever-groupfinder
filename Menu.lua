@@ -173,6 +173,11 @@ function Menu.BuildRowMenu(root, row)
     root:CreateButton(L.MENU_HIDE, function() ns.Undo.Hide(row) end)
     local ignore = root:CreateButton(L.MENU_IGNORE, function() ns.Undo.Ignore(leader) end)
     local rate = hasName and ns.Ratings.AddMenuEntry(root, leader) or root:CreateButton(L.RATING_MENU)
+    local id, partyGUID = row.id, row.reportPartyGUID
+    if hasName and partyGUID and not row.delisted and Finder.CanReport() then
+        root:CreateDivider()
+        root:CreateButton(L.MENU_REPORT_PLAYER, function() Finder.ReportListing(id, partyGUID, leader) end)
+    end
     if not hasName then
         for _, item in pairs({ whisper, templates, invite, ignore, rate }) do
             if item.SetEnabled then item:SetEnabled(false) end
