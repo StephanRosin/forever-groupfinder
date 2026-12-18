@@ -84,7 +84,7 @@ for _, line in ipairs(tocLines()) do
 end
 check("Interface", toc.Interface, "16001")
 check("Title", toc.Title, "Forever Group Finder")
-check("Version", toc.Version, "1.12.2")
+check("Version", toc.Version, "1.12.3")
 check("saved variables (account)", toc.SavedVariables, "ForeverGroupFinderProfiles")
 check("saved variables (character)", toc.SavedVariablesPerCharacter, "ForeverGroupFinderChar")
 check("compartment click", toc.AddonCompartmentFunc, "ForeverGroupFinder_OnAddonCompartmentClick")
@@ -3463,6 +3463,7 @@ end
 
 section("Group search and recruitment")
 dofile("recruitment.lua")({ ns = ns, M = M, check = check, result = result, member = member, click = click })
+dofile("large-list.lua")({ ns = ns, M = M, check = check, result = result, member = member })
 click(f.header.close)
 check("close button", W.IsShown(), false)
 check("no search was ever blocked", #lfg.blocked, 0)

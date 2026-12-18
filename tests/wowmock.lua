@@ -122,7 +122,12 @@ local function newWidget(name, kind)
     end
     function w:StartMoving() self._moving = true end
     function w:StopMovingOrSizing() self._moving = false end
-    function w:SetVerticalScroll(v) self._scroll = v end
+    function w:SetVerticalScroll(v)
+        if v == (self._scroll or 0) then return end
+        self._scroll = v
+        local onScroll = self:GetScript("OnVerticalScroll")
+        if onScroll then onScroll(self, v) end
+    end
     function w:GetVerticalScroll() return self._scroll or 0 end
     function w:GetVerticalScrollRange() return 0 end
     function w:SetScrollChild(c) self._child = c end

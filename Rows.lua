@@ -12,6 +12,7 @@ ns.Rows = Rows
 
 local EDGE_W = 3
 local SQUARE_GAP, MAX_SQUARES = 2, 5
+local MAX_SLOTS = 40  -- never expand arbitrary client counts beyond a raid
 local AGE_W = 46
 local PAD = 6
 local PLAYER_LEFT_W = 150
@@ -58,21 +59,21 @@ function Rows.Slots(entry)
     end
     local counts = type(entry.counts) == "table" and entry.counts or {}
     local max = Rows.MaxPlayers(entry.activityIDs)
-    local free = max - #members
+    local free = math.max(0, math.min(max, MAX_SLOTS) - #members)
     -- Raids (UBRS: 10) give every role "size minus that role", not a limit
     -- per role: 6/10 came out as 24 free places. Counts that do not fit the
     -- free places are no role limits; then the free places have no role.
     local remaining, sum = {}, 0
     for _, role in ipairs(Rows.ROLES) do
         local n = counts[role .. "_REMAINING"]
-        if type(n) == "number" then
+        if type(n) == "number" and n >= 0 then
             remaining[#remaining + 1] = { role = role, n = n }
             sum = sum + n
         end
     end
     if #remaining > 0 and (max == 0 or sum <= free) then
         for _, r in ipairs(remaining) do
-            for _ = 1, r.n do slots[#slots + 1] = { free = true, role = r.role, index = #slots + 1 } end
+            for _ = 1, math.min(r.n, MAX_SLOTS - #slots) do slots[#slots + 1] = { free = true, role = r.role, index = #slots + 1 } end
         end
     else
         for _ = 1, free do slots[#slots + 1] = { free = true, index = #slots + 1 } end
@@ -853,7 +854,7 @@ local function layoutChips(row, entry, x, top, bottom, w)
             room = w - (not last and MORE_W or 0)
         end
         if cw > room and used > 0 then
-            for j = i, #ids do row.chips[j] = row.chips[j] or newChip(row); row.chips[j]:Hide() end
+            -- Do not allocate widgets for the remaining hidden activities.
             break
         end
         cw = math.min(cw, room)
@@ -865,7 +866,7 @@ local function layoutChips(row, entry, x, top, bottom, w)
         used, shown = used + cw + CHIP_GAP, shown + 1
         if line == 2 then used2 = used end
     end
-    for i = #ids + 1, #row.chips do row.chips[i]:Hide() end
+    for i = shown + 1, #row.chips do row.chips[i]:Hide() end
     row.more:ClearAllPoints()
     row.more:SetPoint("TOPLEFT", row, "TOPLEFT", x + used, (line == 1 and top or bottom) - 1)
     row.more:SetText(#ids > shown and L.MORE_MEMBERS:format(#ids - shown) or "")
@@ -1158,12 +1159,14 @@ function Rows.NewPool(parent)
         row:Show()
         return row
     end
+    function pool.Release(self, row)
+        row:Hide()
+        row.entry = nil
+        row.divEntry = nil
+        table.insert(self.free[row.kind], row)
+    end
     function pool.ReleaseAll(self)
-        for _, row in ipairs(self.used) do
-            row:Hide()
-            row.entry = nil
-            table.insert(self.free[row.kind], row)
-        end
+        for _, row in ipairs(self.used) do self:Release(row) end
         self.used = {}
     end
     return pool

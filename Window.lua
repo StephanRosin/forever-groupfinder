@@ -136,20 +136,27 @@ end
 
 -- Click or key press only. Returns Finder.Search's ok, reason. The list is
 -- filtered to the checked activities at once, searched or not.
-function Window.Search()
-    Window.Rebuild()
+local function startSearch()
+    -- The cached rows were already built by Show or Search. Only the empty
+    -- state depends on the new request status.
+    local empty = f and #f.pool.used == 0
     local canUse = Finder.CanUse()
     if not canUse then
         status = "unavailable"
         Window.UpdateRefresh()
-        Window.RenderList()
+        if empty then Window.RenderList() end
         return false, "unavailable"
     end
     local ok, reason = Finder.Search(Window.Query())
     if ok then status = "searching" end
     Window.UpdateHeader()
-    Window.RenderList()
+    if empty then Window.RenderList() end
     return ok, reason
+end
+
+function Window.Search()
+    Window.Rebuild()
+    return startSearch()
 end
 
 -- A search Blizzard's own finder issues in this click (its "find a group"
@@ -197,8 +204,27 @@ local function context(withFilters)
     }
 end
 
+-- A search can deliver a burst of per-result and roster events together.
+-- Merge by ID and refresh the filtered view at most once per batch. A user
+-- action that rebuilds sooner consumes the same pending data.
+local BATCH_SIZE, BATCH_INTERVAL = 24, 0.1
+local resultIndex, changedIDs, rosterDirty, batchAge = {}, {}, false, 0
+
+local function flushChanges()
+    rosterDirty, batchAge = false, 0
+    if not next(changedIDs) then return end
+    local batch = changedIDs
+    changedIDs = {}
+    for key in pairs(batch) do
+        local i = resultIndex[key]
+        local fresh = Finder.Result(key)
+        if fresh then results[i] = fresh else results[i].isDelisted = true end
+    end
+end
+
 -- Sorted and filtered anew from the last full result set (a filter changed).
 function Window.Rebuild()
+    flushChanges()
     built = Results.Build(results, context(true))
     if f then
         if ns.Detail.OpenID() then ns.Detail.OnResults(results) end
@@ -208,7 +234,9 @@ function Window.Rebuild()
 end
 
 local function onResults()
+    changedIDs, resultIndex = {}, {}
     results = Finder.Results()
+    for i, r in ipairs(results) do resultIndex[r.id] = i end
     receivedAt = GetTime()
     receivedQuery = Finder.LastQuery()
     status = "idle"
@@ -222,19 +250,15 @@ end
 -- Keep changes in place unless they can affect visibility, recruitment order,
 -- the low rating count or an open group detail.
 local function onResultUpdated(id)
-    if type(id) ~= "number" then return end
-    -- Filtered players can become eligible again. Keep the raw cache
-    -- current even when no visible widget exists for this ID.
-    local fresh, found
-    for i, r in ipairs(results) do
-        if r.id == id then
-            found = true
-            fresh = Finder.Result(id)
-            if fresh then results[i] = fresh else r.isDelisted = true end
-            break
-        end
+    local i = resultIndex[id]
+    if not i then return end
+    if not Window.IsShown() or #results >= BATCH_SIZE then
+        changedIDs[id] = true
+        return
     end
-    if not found then return end
+    -- Filtered players can become eligible again even without a visible row.
+    local fresh = Finder.Result(id)
+    if fresh then results[i] = fresh else results[i].isDelisted = true end
     if view == "PLAYER" or roleFilter or Window.RecruitSort() or S("hideLowRatings") or ns.Detail.OpenID() == id then
         Window.Rebuild()
         return
@@ -302,19 +326,57 @@ function Window.ToggleSection(id)
     Window.RenderList()
 end
 
+-- The scroll child spans every result, but only visible rows and a short
+-- buffer get frames. Scrolling keeps overlapping rows and reuses the rest.
+local function paintVisible()
+    local plan = f.list.plan
+    if not plan then return end
+    local scroll = f.list:GetVerticalScroll()
+    local top = scroll - plan.buffer
+    local bottom = scroll + f.list:ViewHeight() + plan.buffer
+    local first, last = 1, #plan
+    while first <= last and plan[first].bottom <= top do first = first + 1 end
+    while last >= first and plan[last].top >= bottom do last = last - 1 end
+    if plan.first == first and plan.last == last then return end
+    local pool, child = f.pool, f.list.child
+    if plan.first then
+        for i = plan.first, plan.last do
+            if i < first or i > last then
+                pool:Release(plan[i].widget)
+                plan[i].widget = nil
+            end
+        end
+    end
+    pool.used = {}
+    local elapsed = Window.Elapsed()
+    for i = first, last do
+        local item = plan[i]
+        if item.widget then
+            pool.used[#pool.used + 1] = item.widget
+        else
+            local row = pool:Acquire(item.kind)
+            item.widget = row
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -item.top)
+            Rows.Layout(row, item.entry, plan.width, elapsed)
+        end
+    end
+    plan.first, plan.last = first, last
+end
+
 function Window.RenderList()
     if not f then return end
-    local pool, child = f.pool, f.list.child
-    pool:ReleaseAll()
+    f.list.plan = nil  -- ignore scroll clamping until the new height is set
+    f.pool:ReleaseAll()
     local width = listWidth()
-    child:SetWidth(width)
+    f.list.child:SetWidth(width)
+    local heights = { GROUP = S("rowHeight"), PLAYER = Rows.PlayerHeight(width), DIVIDER = Rows.DIVIDER_H }
+    local plan = { width = width, buffer = math.max(heights.GROUP, heights.PLAYER) }
     local y = 0
-    local elapsed = Window.Elapsed()
     local function place(kind, entry)
-        local row = pool:Acquire(kind)
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -y)
-        y = y + Rows.Layout(row, entry, width, elapsed)
+        local bottom = y + heights[kind]
+        plan[#plan + 1] = { kind = kind, entry = entry, top = y, bottom = bottom }
+        y = bottom
     end
     local showGroups = view ~= "PLAYER"
     local showPlayers = view == "PLAYER" or (view == "ALL" and S("showPlayers"))
@@ -352,6 +414,8 @@ function Window.RenderList()
     f.list.empty:SetText(total > 0 and "" or message)
     f.list.empty:SetShown(total == 0)
     f.list:SetContentHeight(y)
+    f.list.plan = plan
+    paintVisible()
 end
 
 -- Lays one row out again where it is (its height does not change).
@@ -732,6 +796,7 @@ end
 function Window.ListingChanged()
     ns.ListingPanel.Refresh()
     Window.Arrange()
+    paintVisible()
 end
 
 -- The clock: ages, the remaining time and the expiry warning. Never searches.
@@ -804,12 +869,17 @@ local function create()
     f.list.empty = Controls.Text(f.list, "comment")
     f.list.empty:SetPoint("TOPLEFT", 4, -6)
     f.pool = Rows.NewPool(f.list.child)
+    f.list:SetScript("OnVerticalScroll", paintVisible)
     f.undo = ns.Undo.Create(f.list)
     ns.Resize.Attach(f, resizeSpec)
     local acc = 0
     f:SetScript("OnUpdate", function(_, elapsed)
         local glow = f.refresh.glow
         if glow:IsShown() then glow:SetAlpha(0.45 + 0.4 * math.sin(GetTime() * 5)) end
+        if rosterDirty or next(changedIDs) then
+            batchAge = batchAge + (elapsed or 0)
+            if batchAge >= BATCH_INTERVAL then Window.Rebuild() end
+        end
         acc = acc + (elapsed or 0)
         if acc < TICK then return end
         acc = 0
@@ -847,7 +917,7 @@ function Window.Show(search)
     if search == "adopt" then
         Window.AdoptSearch()
     elseif search ~= false then
-        Window.Search()
+        startSearch()
     end
 end
 
@@ -883,7 +953,7 @@ ns.On("PLAYER_REGEN_ENABLED", function() if f then Window.ListingChanged() end e
 Finder.On("EXPIRED", listingEvent)
 Finder.On("AVAILABILITY", function() if Window.IsShown() then ns.Side.Refresh() end end)
 local function rosterChanged()
-    if Window.IsShown() then Window.Rebuild() end
+    if Window.IsShown() then rosterDirty = true end
 end
 ns.On("GROUP_ROSTER_UPDATE", rosterChanged)
 ns.On("PLAYER_ROLES_ASSIGNED", rosterChanged)
