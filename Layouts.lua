@@ -203,17 +203,30 @@ local function toolbar(f, x, y, width, folded)
     if Layouts.EmbedsDetail() then controls[1] = f.activity end
     for _, key in ipairs({ "ALL", "GROUP", "PLAYER" }) do
         local button = f.views[key]
-        button:SetLabel(L["VIEW_" .. key])
+        local label = L["VIEW_" .. key]
+        if key ~= "ALL" and width >= 550 and W.View() == "ALL" then
+            local rows = key == "GROUP" and W.Built().groups or W.Built().players
+            label = label .. " (" .. #rows .. ")"
+        end
+        button:SetLabel(label)
         button:SetOn(key == W.View())
         button:Fit()
         controls[#controls + 1] = button
+    end
+    if W.View() == "ALL" and S("showPlayers") then
+        local filter = W.RoleFilter()
+        local picker = f.filters.chips.role
+        picker:SetLabel(filter and L.PLAYER_ROLE_CHOICE:format(L[ns.Roles.LABEL[filter]]) or L.ANY_ROLE)
+        picker:SetOn(filter ~= nil)
+        picker:Fit()
+        controls[#controls + 1] = picker
     end
     local count = W.LowCount()
     f.safe:SetLabel(L.HIDE_LOW .. (count > 0 and (" (" .. count .. ")") or ""))
     f.safe:SetChecked(S("hideLowRatings"))
     f.safe:Fit()
     controls[#controls + 1] = f.safe
-    local create = folded and W.View() == "PLAYER" and f.listing.pill.kind == "NONE"
+    local create = folded and W.View() ~= "GROUP" and f.listing.pill.kind == "NONE"
     f.fold:SetLabel((folded and "+ " or "– ") .. (create and L.CREATE_LISTING or L.MY_LISTING))
     f.fold:SetOn(not folded)
     f.fold:Fit()
@@ -237,7 +250,8 @@ function Layouts.UpdateSummary(f)
     if ns.ListingPanel.Warning() then fields[#fields+1] = L.EXPIRY_WARNING end
     if p.pill.kind ~= "NONE" then fields[#fields+1] = p.status:GetText() end
     local target = ns.Window.CheckedList()
-    if #target > 0 then fields[#fields+1] = ns.Rows.ActivityText(target)
+    local inSide = Layouts.Current() == "SIDEBAR" and ns.Window.View() == "ALL"
+    if #target > 0 and (not inSide or #fields > 0) then fields[#fields+1] = ns.Rows.ActivityText(target)
     elseif ns.Window.View() == "PLAYER" then fields[#fields+1] = L.PICK_TARGET end
     if ns.Window.View() == "GROUP" then fields[#fields+1] = L.GROUP_RATING_KEY end
     local missing = ns.ListingPanel.LeaderText()
@@ -293,15 +307,17 @@ function Layouts.Arrange(f, width, height, top)
     local listingH = ns.ListingPanel.Layout(inner)
     local leaderH = ns.Column.Layout(inner)
     f.filters:SetWidth(inner)
-    local filterH = ns.Window.LayoutFilters()
-    local rowH = ns.Window.View() == "PLAYER" and ns.Rows.RecruitHeight(inner) or math.max(S("rowHeight"), S("playerRowHeight"))
-    local reserve = 18 + 3 * rowH
+    -- Browsing starts with the form folded, even on wide screens. An
+    -- expiry warning can surface the extend action until the user folds it.
     local fold = f.foldListing
-    if fold == nil then
-        fold = height < y + Controls.ButtonHeight() + listingH + leaderH + filterH + reserve + 6 * GAP
-    end
-    if f.foldListing == nil and ns.ListingPanel.Warning() then fold = false end
+    if fold == nil then fold = not ns.ListingPanel.Warning() end
     y = toolbar(f, x0 + PAD, y, inner, fold)
+    local filterH = ns.Window.LayoutFilters()
+    local rowH = S("rowHeight")
+    if ns.Window.View() == "PLAYER" or (ns.Window.View() == "ALL" and S("showPlayers")) then
+        rowH = math.max(rowH, ns.Rows.PlayerHeight(inner))
+    end
+    local reserve = 18 + 3 * rowH
     Layouts.UpdateSummary(f)
     if fold then
         f.listing:Hide()

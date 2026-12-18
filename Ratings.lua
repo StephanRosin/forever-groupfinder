@@ -90,8 +90,8 @@ function Ratings.Coverage(row)
     return L.COVERAGE:format(row.ratedCount or 0, row.numMembers or #row.members)   -- plain: Finder converted this count
 end
 
-function Ratings.Score(stars)
-    if not stars then return "—" end
+function Ratings.Score(stars, showEmptyStar)
+    if not stars then return showEmptyStar and star(STAR_OFF) or "—" end
     return star(stars <= Ratings.LOW and "255:101:85" or STAR_ON) .. stars
 end
 

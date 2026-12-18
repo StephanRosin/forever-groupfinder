@@ -73,11 +73,15 @@ local function hideTooltip() GameTooltip:Hide() end
 
 -- Buttons -----------------------------------------------------------------------
 
+local MUTED_EDGE = { 0.29, 0.30, 0.32 }
 local function paintButton(b)
     local hover = b.hover and not b.off
     local c = (b.on or b.primary) and Controls.GOLD or Controls.EDGE
-    Controls.PaintOutline(b.edges, hover and Controls.GOLD or c)
-    if b.primary then
+    local muted = b.muted and not hover
+    Controls.PaintOutline(b.edges, muted and MUTED_EDGE or (hover and Controls.GOLD or c))
+    if muted then
+        b.bg:SetGradient("VERTICAL", CreateColor(0.065, 0.07, 0.08, 0.85), CreateColor(0.13, 0.14, 0.16, 0.85))
+    elseif b.primary then
         -- The main action of a block: a brighter gold face.
         b.bg:SetGradient("VERTICAL", CreateColor(0.42, 0.3, 0.07, 0.95),
             hover and CreateColor(0.78, 0.58, 0.16, 0.95) or CreateColor(0.62, 0.46, 0.12, 0.95))

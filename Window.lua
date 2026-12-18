@@ -41,11 +41,12 @@ local receivedQuery = nil  -- Finder.QueryKey of the results on screen
 
 -- The purpose of this search is local to the window. A new session
 -- starts with the combined list and the user's normal sort order.
-local view, roleFilter, recruitSort = "ALL", nil, "ZONE"
+local view, roleFilter = "ALL", nil
+local recruitSort = { PLAYER = "ZONE" }
 
 function Window.View() return view end
 function Window.RoleFilter() return roleFilter end
-function Window.RecruitSort() return recruitSort end
+function Window.RecruitSort() return recruitSort[view] end
 
 local function resetList()
     f.list:SetVerticalScroll(0)
@@ -56,18 +57,18 @@ function Window.SetView(mode)
     if view == mode then return end
     view = mode
     if mode == "PLAYER" then ns.Detail.Close() end
-    f.foldListing = mode ~= "ALL"
+    f.foldListing = nil
     resetList()
 end
 
 function Window.SetRoleFilter(role)
     roleFilter = role
-    resetList()
+    Window.Rebuild()
 end
 
 function Window.SetRecruitSort(mode)
-    recruitSort = mode
-    resetList()
+    recruitSort[view] = mode
+    Window.Rebuild()
 end
 
 -- Checked activities ----------------------------------------------------------------------
@@ -178,9 +179,9 @@ local function context(withFilters)
     local activities = {}
     for id in pairs(checked) do activities[id] = true end
     return {
-        roleFilter = view == "PLAYER" and roleFilter or nil,
-        recruiting = view == "PLAYER",
-        recruitSort = view == "PLAYER" and recruitSort or nil,
+        roleFilter = view ~= "GROUP" and roleFilter or nil,
+        recruiting = true,
+        recruitSort = Window.RecruitSort(),
         destination = Activities.DestinationMatcher(activities),
         filters = withFilters and { hideLowRatings = S("hideLowRatings"), myRole = S("filterMyRole"), levelFits = S("filterLevelFits"),
             hideSeen = S("hideSeen"), text = filterText, activities = activities, categoryID = S("category"),
@@ -234,7 +235,7 @@ local function onResultUpdated(id)
         end
     end
     if not found then return end
-    if view == "PLAYER" or S("hideLowRatings") or ns.Detail.OpenID() == id then
+    if view == "PLAYER" or roleFilter or Window.RecruitSort() or S("hideLowRatings") or ns.Detail.OpenID() == id then
         Window.Rebuild()
         return
     end
@@ -245,6 +246,10 @@ local function onResultUpdated(id)
                 if fresh then
                     local b = Results.Build({ fresh }, context(false))
                     new = b.groups[1] or b.players[1]
+                end
+                if not new and row.kind == "PLAYER" then
+                    Window.Rebuild()
+                    return
                 end
                 if new then
                     local oldLow = row.stars and row.stars <= ns.Ratings.LOW or false
@@ -265,6 +270,7 @@ local function onResultUpdated(id)
             end
         end
     end
+    if fresh then Window.Rebuild() end
 end
 
 -- The list -----------------------------------------------------------------------------------
@@ -484,16 +490,17 @@ function Window.LayoutFilters()
     rb:SetWidth(math.floor(widest + 34))
     Window.UpdateRefresh()
     local items = { rb }
-    chips.room:SetLabel(L.ROOM_SHORT)
+    chips.room:SetLabel(L.ROOM_SHORT:format(ns.Roles.Text()))
     chips.room:SetChecked(S("filterMyRole"))
-    chips.room:SetShown(view == "GROUP")
-    if view == "GROUP" then items[#items + 1] = chips.room end
+    local showRoom = view == "GROUP" or (view == "ALL" and f.folded)
+    chips.room:SetShown(showRoom)
+    if showRoom then items[#items + 1] = chips.room end
     if view == "PLAYER" then
         chips.role:SetLabel(roleFilter and L[ns.Roles.LABEL[roleFilter]] or L.ANY_ROLE)
         chips.role:SetOn(roleFilter ~= nil)
         items[#items + 1] = chips.role
     end
-    chips.role:SetShown(view == "PLAYER")
+    chips.role:SetShown(view == "PLAYER" or (view == "ALL" and S("showPlayers")))
     for _, key in ipairs({ "filterLevelFits", "hideSeen", "hideClassTaken", "language", "playstyle" }) do
         items[#items + 1] = chips[key]
     end
@@ -504,7 +511,14 @@ function Window.LayoutFilters()
         c:SetShown(count > 0)
         if count > 0 then items[#items + 1] = c end
     end
+    -- A slightly shorter search field saves a full line when just
+    -- the last filter would wrap, e.g. with "Room for Healer".
+    local needed = -6
+    for _, c in ipairs(items) do
+        needed = needed + (c.Fit and c:Fit() or c:GetWidth()) + 6
+    end
     local textW = math.min(TEXT_W, math.max(62, width - rb:GetWidth() - 8))
+    if width - needed - 8 >= 76 then textW = math.min(textW, width - needed - 8) end
     bar.text:SetSize(textW, chipH)
     bar.text.hint:SetText(L.FILTER_TEXT)
     bar.text:ClearAllPoints()
@@ -512,7 +526,7 @@ function Window.LayoutFilters()
     local x, line = 0, 0
     local lineH = math.max(chipH, Controls.ButtonHeight())
     for _, c in ipairs(items) do
-        local w = c.Fit and c:Fit() or c:GetWidth()
+        local w = c:GetWidth()
         local limit = line == 0 and (width - textW - 8) or width
         if x + w > limit and (x > 0 or line == 0) then x, line = 0, line + 1 end
         c:ClearAllPoints()
@@ -547,7 +561,8 @@ local function createFilters(parent)
     f.refresh.glow:Hide()
     bar.chips.room = Controls.CheckLabel(bar, { onClick = function() Window.ToggleFilter("filterMyRole") end,
         tip = function() return L.TIP_FILTER_ROOM_FOR_ME end })
-    bar.chips.role = Controls.Chip(bar, { icon = "ChevronDown", onClick = function(owner)
+    bar.chips.role = Controls.Chip(parent, { icon = "ChevronDown",
+        tip = function() return L.TIP_PLAYER_ROLE end, onClick = function(owner)
         ns.Menu.Open(owner, function(root)
             root:CreateRadio(L.ANY_ROLE, function() return not roleFilter end, function() Window.SetRoleFilter(nil) end)
             for _, role in ipairs(ns.Roles.KEYS) do

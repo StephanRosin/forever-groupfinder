@@ -84,7 +84,7 @@ for _, line in ipairs(tocLines()) do
 end
 check("Interface", toc.Interface, "16001")
 check("Title", toc.Title, "Forever Group Finder")
-check("Version", toc.Version, "1.12.0")
+check("Version", toc.Version, "1.12.1")
 check("saved variables (account)", toc.SavedVariables, "ForeverGroupFinderProfiles")
 check("saved variables (character)", toc.SavedVariablesPerCharacter, "ForeverGroupFinderChar")
 check("compartment click", toc.AddonCompartmentFunc, "ForeverGroupFinder_OnAddonCompartmentClick")
@@ -1736,7 +1736,7 @@ check("gap above the players divider", (select(5, used[3]:GetPoint())) - (select
 check("players divider: sort button", used[4].sort:IsShown() and used[4].sort.label:GetText(), "Sort: Role, then level")
 check("groups divider: no sort button", used[1].sort:IsShown(), false)
 click(used[4].sort)
-check("sort menu: three orders", M.MenuTexts(M.LastMenu()), "Sort players,Role, then level,Level,Newest first")
+check("sort menu includes zone and rating", M.MenuTexts(M.LastMenu()), "Sort players," .. ns.L.SORT_ZONE .. "," .. ns.L.SORT_RATING .. ",-,Role, then level,Level,Newest first")
 do
 local k0 = searches()
 menuClick(M.MenuFind(M.LastMenu(), "Level"))
@@ -1836,14 +1836,15 @@ check("player roles: tank shown", p1.roles[1]:IsShown(), true)
 check("player roles: healer hidden", p1.roles[2]:IsShown(), false)
 check("player comment", p1.comment:GetText(), "tank lf")
 check("player age", p1.age:GetText(), "1 min")
-check("player invite hidden until hover", p1.invite:IsShown(), false)
+check("both contacts are visible without hover", p1.invite:IsShown() and p1.whisper:IsShown(), true)
+check("rating directly accessible", p1.score:IsShown() and not p1.score.off, true)
 check("the age stays visible", p1.age:IsShown(), true)
 p1._mouseOver = true
 p1:GetScript("OnEnter")(p1)
 check("player invite on hover", p1.invite:IsShown(), true)
 p1._mouseOver = false
 p1:GetScript("OnLeave")(p1)
-check("gone after the hover", p1.invite:IsShown(), false)
+check("contacts stay visible after hover", p1.invite:IsShown() and p1.whisper:IsShown(), true)
 p1:GetScript("OnEnter")(p1)
 check("player menu still offers Invite", (function()
     ns.Menu.OpenRowMenu(p1, p1.entry)
@@ -2294,6 +2295,10 @@ do
         and at(chips.hideClassTaken) < at(chips.language), true)
 end
 check("text filter at the right end", f.filters.text._points.TOPRIGHT ~= nil and f.filters.text._points.TOPRIGHT[3], 0)
+check("All starts with compact listing", f.folded and not f.listing:IsShown(), true)
+check("room filter accessible with folded listing", chips.room:IsVisible(), true)
+click(f.fold)
+check("form opens in place", f.listing:IsShown() and not chips.room:IsShown(), true)
 local room = LP.Frame().roomOnly
 check("room check box with my roles", room:IsShown() and room.text:GetText(), "Only groups with room for me")
 check("room toggle on by default", room.on, true)
@@ -3368,7 +3373,7 @@ local fitNames = {}
 for _, row in ipairs(Column.Players()) do fitNames[#fitNames + 1] = row.leader end
 table.sort(fitNames)
 check("leader line: players for missing roles", table.concat(fitNames, ","), "Healy,Solo,Stabby")
-check("leader line: count", f.column.title:GetText(), "Players who fit (3):")
+check("leader line: count", f.column.title:GetText(), "Quick invite (3)")
 check("Fitting: only missing roles", (function()
     local out = Column.Fitting(W.Built().players, { TANK = 0, HEALER = 1, DAMAGER = 0 })
     return #out == 1 and out[1].leader

@@ -94,7 +94,10 @@ function Activities.DestinationMatcher(checked)
         if info then
             local map = ENTRANCE_ZONE[info.mapID] or FOREVER_ZONE[info.name]
             local zone = map and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(map)
-            zones[id] = { dungeon = info.name, area = zone and zone.name }
+            -- A wing may be listed as "Dire Maul (West)" while the
+            -- location is only "Dire Maul". Never infer the actual wing.
+            local instance = info.name:match("^(.+) %([^()]+%)$")
+            zones[id] = { dungeon = info.name, instance = instance, area = zone and zone.name }
         end
     end
     return function(row)
@@ -104,7 +107,7 @@ function Activities.DestinationMatcher(checked)
                 target = target or id
                 local z = zones[id]
                 if z and not row.areaCached and type(row.area) == "string" and row.area ~= "" then
-                    if row.area == z.dungeon then return id, true, id end
+                    if row.area == z.dungeon or row.area == z.instance then return id, true, id end
                     if row.area == z.area then nearby = nearby or id end
                 end
             end
