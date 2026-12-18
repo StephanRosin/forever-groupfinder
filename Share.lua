@@ -135,7 +135,7 @@ local ENUMS = {
     category = { [2] = true, [114] = true, [116] = true, [118] = true, [120] = true },
     borderStyle = { NONE = true, FLAT = true, GOLD = true },
     bgMode = { SOLID = true, GRADIENT = true, TEXTURE = true },
-    layout = { SIDEBAR = true, DETAILS = true },
+    layout = { FIELDBOOK = true, SIDEBAR = true, DETAILS = true },
     playerSort = { ROLE = true, LEVEL = true, NEWEST = true },
 }
 for _, name in ipairs(Settings.TEXT_STYLES) do

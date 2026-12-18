@@ -76,6 +76,20 @@ local function hideTooltip() GameTooltip:Hide() end
 local MUTED_EDGE = { 0.29, 0.30, 0.32 }
 local function paintButton(b)
     local hover = b.hover and not b.off
+    local accent = Controls.SearchAccent
+    if accent and not (b.muted and not hover) then
+        local active = b.on or b.primary or hover
+        local strength = active and 0.90 or 0.38
+        local base = hover and 0.27 or active and 0.19 or 0.055
+        local r, g, blue = accent[1], accent[2], accent[3]
+        Controls.PaintOutline(b.edges, { r * strength, g * strength, blue * strength })
+        b.bg:SetGradient("VERTICAL", CreateColor(0.045 + r * base, 0.05 + g * base, 0.055 + blue * base, 0.94),
+            CreateColor(0.07 + r * base, 0.075 + g * base, 0.08 + blue * base, 0.94))
+        local label = b.labelColor == Controls.GOLD and accent or b.labelColor
+        Controls.Color(b.label, label)
+        b:SetAlpha(b.off and Controls.DISABLED_ALPHA or 1)
+        return
+    end
     local c = (b.on or b.primary) and Controls.GOLD or Controls.EDGE
     local muted = b.muted and not hover
     Controls.PaintOutline(b.edges, muted and MUTED_EDGE or (hover and Controls.GOLD or c))
@@ -112,7 +126,7 @@ end
 -- A button's Media icon: the theme's own untinted (Media.ThemedIcon), ours in gold.
 function Controls.PaintIcon(b)
     local own = Media.ThemeIcon(b.iconName)
-    local c = own and { 1, 1, 1 } or Controls.GOLD
+    local c = own and { 1, 1, 1 } or Controls.SearchAccent or Controls.GOLD
     b.icon:SetTexture(own or Media.Icon(b.iconName))
     b.icon:SetVertexColor(c[1], c[2], c[3])
 end
@@ -125,6 +139,10 @@ function Controls.Resize(b)
     if b.icon then b.icon:SetSize(icon, icon) end
     if b.iconName then Controls.PaintIcon(b) end
     if b.Fit and b.fitted then b:Fit() end
+    if b.edges and b.searchAccent ~= Controls.SearchAccent then
+        b.searchAccent = Controls.SearchAccent
+        paintButton(b)
+    end
 end
 
 function Controls.ApplySizes()
@@ -151,6 +169,7 @@ function Controls.Button(parent, opts)
     b.label:SetJustifyH("CENTER")
     b.label:SetWordWrap(false)
     b.label:SetPoint("CENTER", (opts.icon or opts.iconTexture) and 6 or 0, 0)
+    b.searchAccent = Controls.SearchAccent
     b.labelColor = Controls.GOLD
     Controls.Restyle(b.label, b.labelColor)
     if opts.icon or opts.iconTexture then
@@ -259,6 +278,19 @@ end
 
 -- Check boxes ------------------------------------------------------------------------
 
+local function setChecked(self, on)
+    self.checked = on and true or false
+    local c = Controls.SearchAccent or Controls.GOLD
+    local edge = Controls.SearchAccent or Controls.EDGE
+    if self.ring then
+        self.ring:SetVertexColor(edge[1], edge[2], edge[3])
+    else
+        Controls.PaintOutline(self.edges, edge)
+    end
+    self.check:SetVertexColor(c[1], c[2], c[3])
+    self.check:SetShown(self.checked)
+end
+
 -- A square with a check mark; the whole row is the click target (the caller's).
 function Controls.CheckMark(parent, size)
     local box = CreateFrame("Frame", nil, parent)
@@ -272,10 +304,7 @@ function Controls.CheckMark(parent, size)
     box.check:SetSize(size, size)
     box.check:SetTexture(Media.Icon("Check"))
     box.check:SetVertexColor(Controls.GOLD[1], Controls.GOLD[2], Controls.GOLD[3])
-    function box.SetChecked(self, on)
-        self.checked = on and true or false
-        self.check:SetShown(self.checked)
-    end
+    box.SetChecked = setChecked
     function box.GetChecked(self) return self.checked end
     box:SetChecked(false)
     return box
@@ -294,13 +323,10 @@ function Controls.RadioMark(parent, size)
         t:SetVertexColor(c[1], c[2], c[3])
         return t
     end
-    disc("BACKGROUND", 0, size, Controls.EDGE)
+    box.ring = disc("BACKGROUND", 0, size, Controls.EDGE)
     disc("BACKGROUND", 1, size - 2, { 0.07, 0.07, 0.07 })
     box.check = disc("ARTWORK", 0, math.floor(size / 2), Controls.GOLD)
-    function box.SetChecked(self, on)
-        self.checked = on and true or false
-        self.check:SetShown(self.checked)
-    end
+    box.SetChecked = setChecked
     function box.GetChecked(self) return self.checked end
     box:SetChecked(false)
     return box

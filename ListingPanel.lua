@@ -2,7 +2,7 @@ local ADDON, ns = ...
 local L, Settings, Controls, Activities, Listing = ns.L, ns.Settings, ns.Controls, ns.Activities, ns.Listing
 local S = Settings.Get
 
--- "My listing" (Layouts.lua places it above the filters), as a table of
+-- "My listing" (positioned by the active layout), as a table of
 -- dim labels and values: Status (a pill: Not listed / Listed · 27 min /
 -- Changed – click Update), Roles (a large icon per role my class can play,
 -- ns.Roles, and the "Only groups with room for me" check box), For (the
@@ -49,7 +49,14 @@ function Panel.LeaderMissing()
         id = entry and entry.activityIDs[1]   -- plain: Finder converted the entry
     end
     if not id then return nil end   -- plain: an id from our own list
-    return Listing.Missing(id)
+    local missing = Listing.Missing(id)
+    local info = Activities.Info(id)
+    -- Battlegrounds and outdoor groups don't use dungeon or raid quotas.
+    if missing and info and (info.categoryID == 116 or info.categoryID == 118 or info.categoryID == 120) then
+        missing.TANK, missing.HEALER, missing.DAMAGER = 0, 0, 0
+        missing.openOnly = true
+    end
+    return missing
 end
 
 -- "Missing: 1 Healer, 2 Damage" while I lead a group; nil otherwise.
@@ -57,6 +64,7 @@ function Panel.LeaderText()
     local missing = Panel.LeaderMissing()
     if not missing then return nil end
     if missing.open == 0 then return L.LEADER_COMPLETE end
+    if missing.openOnly then return L.OPEN_SPOTS:format(missing.open) end
     if missing.unknown > 0 then return L.UNASSIGNED:format(missing.open, missing.unknown) end
     if missing.TANK + missing.HEALER + missing.DAMAGER > missing.open then return L.OPEN_SPOTS:format(missing.open) end
     local parts = {}
@@ -251,7 +259,7 @@ function Panel.Refresh()
     else
         p.post:SetOff(needStyle, ns.Playstyle.RequiredText())
     end
-    if mode ~= "REMOVE" and #ids == 0 then p.post:SetLabel(L.NEED_ACTIVITY)
+    if mode ~= "REMOVE" and #ids == 0 then p.post:SetLabel(ns.Layouts.Fieldbook() and L.BOOK_PICK or L.NEED_ACTIVITY)
     elseif needStyle then p.post:SetLabel(L.NEED_STYLE) end
     p.post.tip = L["TIP_" .. mode]
     local chosen = ns.Playstyle.Selected()
@@ -286,7 +294,7 @@ function Panel.Refresh()
         p.roles[k].on = not any and r[k] == true
         paintRole(p.roles[k])
     end
-    p.hint:SetText(L.HINT_TICK_ACTIVITIES)
+    p.hint:SetText(ns.Layouts.Fieldbook() and L.BOOK_HINT or L.HINT_TICK_ACTIVITIES)
     p.warningText:SetText(L.EXPIRY_WARNING)
     p.leader:SetText(Panel.LeaderText() or "")
 end

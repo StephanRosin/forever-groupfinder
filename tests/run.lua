@@ -84,7 +84,7 @@ for _, line in ipairs(tocLines()) do
 end
 check("Interface", toc.Interface, "16001")
 check("Title", toc.Title, "Forever Group Finder")
-check("Version", toc.Version, "1.12.4")
+check("Version", toc.Version, "1.13.0")
 check("saved variables (account)", toc.SavedVariables, "ForeverGroupFinderProfiles")
 check("saved variables (character)", toc.SavedVariablesPerCharacter, "ForeverGroupFinderChar")
 check("compartment click", toc.AddonCompartmentFunc, "ForeverGroupFinder_OnAddonCompartmentClick")
@@ -114,7 +114,7 @@ local EXPECTED = {
     replaceBlizzard = true, minimapShow = false, minimapAngle = 215, compartment = true,
     point = "CENTER", relPoint = "CENTER", x = 0, y = 40, width = 720, height = 460,
     scale = 104, locked = false, sideWidth = 190,
-    layout = "DETAILS", detailsWidth = 994, detailsHeight = 574,
+    layout = "DETAILS", detailsWidth = 994, detailsHeight = 574, bookWidth = 1000, bookHeight = 640,
     minInterval = 1, levelRangeOnly = true, category = 2, sortFriendsFirst = true, playerSort = "ROLE",
     filterMyRole = true, filterLevelFits = false, hideSeen = false, hideLowRatings = false, hideClassTaken = false, whisperMarksSeen = false,
     markOpenSlot = true, showPlayers = true, rowHeight = 26, playerRowHeight = 35,
@@ -162,6 +162,7 @@ check("no other default (languages, playstyles and whisperTemplates are the thre
 local RANGES = {
     width = { 560, 1100 }, height = { 320, 800 }, scale = { 50, 150 }, sideWidth = { 150, 280 },
     detailsWidth = { 720, 1300 }, detailsHeight = { 360, 900 },
+    bookWidth = { 720, 1300 }, bookHeight = { 400, 900 },
     minInterval = { 1, 15 }, rowHeight = { 16, 36 }, playerRowHeight = { 26, 50 }, memoryMinutes = { 5, 240 },
     expiryWarnMinutes = { 1, 15 }, borderSize = { 1, 8 }, cornerRadius = { 0, 12 }, shadowSize = { 1, 20 },
     x = { -4000, 4000 }, y = { -4000, 4000 },
@@ -3010,14 +3011,19 @@ for _, mode in ipairs(Layouts.ORDER) do
         check(tag .. "text size applied", f.filters.chips.language.label._font[2], sz[3])
         check(tag .. "listing values inside", insideListing(), true)
         check(tag .. "filter row inside, text box clear", insideFilters(), true)
+        if mode == "FIELDBOOK" then
+            check(tag .. "filters folded initially", f.filters:IsShown(), false)
+            click(f.book.filters)
+        end
         check(tag .. "list below the filters", f.list._points.TOPLEFT[4] <= f.filters._points.TOPLEFT[4] - f.filters:GetHeight(), true)
+        if mode == "FIELDBOOK" then click(f.book.filters) end
         local pr
         for _, row in ipairs(f.pool.used) do if row.kind == "PLAYER" then pr = row end end
         if pr then check(tag .. "row invite fits the row", pr.invite:GetHeight() <= S("playerRowHeight") - 8, true) end
         for _, row in ipairs(f.pool.used) do
             if row.kind == "GROUP" then click(row); break end
         end
-        local host = mode == "DETAILS" and f.detail or D.Frame()
+        local host = mode == "FIELDBOOK" and f.inline or mode == "DETAILS" and f.detail or D.Frame()
         check(tag .. "a group is open", D.IsShown(), true)
         if host and D.IsShown() then
             for i, e in ipairs(D.ButtonExtents(host)) do
@@ -3235,7 +3241,7 @@ check("the removed STACKED layout becomes DETAILS", (function()
     Settings.Set("layout", "SIDEBAR")
     return m .. "/" .. tostring(stored)
 end)(), "DETAILS/nil")
-check("only two layouts", table.concat(Layouts.ORDER, ","), "SIDEBAR,DETAILS")
+check("three layouts", table.concat(Layouts.ORDER, ","), "FIELDBOOK,SIDEBAR,DETAILS")
 -- The floating details panel (sidebar layout) wears the window's header.
 local gRow
 for _, row in ipairs(f.pool.used) do if row.entry and row.entry.id == 1 then gRow = row end end
@@ -3463,7 +3469,10 @@ end
 
 section("Group search and recruitment")
 dofile("recruitment.lua")({ ns = ns, M = M, check = check, result = result, member = member, click = click })
-dofile("large-list.lua")({ ns = ns, M = M, check = check, result = result, member = member })
+dofile("fieldbook.lua")({ ns = ns, M = M, check = check, result = result, member = member, click = click })
+for _, layout in ipairs({ "SIDEBAR", "FIELDBOOK" }) do
+    dofile("large-list.lua")({ ns = ns, M = M, check = check, result = result, member = member, layout = layout })
+end
 click(f.header.close)
 check("close button", W.IsShown(), false)
 check("no search was ever blocked", #lfg.blocked, 0)

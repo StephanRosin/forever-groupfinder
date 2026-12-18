@@ -178,6 +178,12 @@ function Rows.MaxPlayers(ids)
     return max
 end
 
+local function insideLabel(row)
+    local goal = row.destination and Activities.Info(row.destination)
+    if goal and goal.categoryID ~= 2 then return L.AT_GOAL end
+    return L.INSIDE
+end
+
 local function roleNames(roles)
     local out = {}
     if type(roles) ~= "table" then return out end
@@ -229,7 +235,7 @@ function Rows.TooltipLines(row, elapsed)
         end
     end
     if row.inDungeon then
-        add(L.INSIDE .. " · " .. row.area, Controls.GREEN)
+        add(insideLabel(row) .. " · " .. row.area, Controls.GREEN)
     elseif row.destination then
         add(L.ZONE_HINT:format(Activities.Name(row.destination)), Controls.GREEN, nil, true)
     end
@@ -451,7 +457,9 @@ function Rows.OpenSortMenu(owner)
 end
 
 local function layoutDivider(row, entry, width)
-    Controls.Restyle(row.text, { 0.78, 0.59, 0.12 })
+    local color = Controls.SearchAccent or { 0.78, 0.59, 0.12 }
+    Controls.Restyle(row.text, color)
+    row.chev:SetVertexColor(color[1], color[2], color[3])
     row.text:SetText(entry.text)
     row.divEntry = entry
     row:SetSize(width, DIVIDER_H)
@@ -718,7 +726,7 @@ local function layoutGroup(row, entry, width, elapsed)
     row.strike:SetPoint("RIGHT", row, "RIGHT", -AGE_W - PAD, 0)
     row.strike:SetShown(entry.delisted == true)
     local open = ns.Detail and ns.Detail.OpenID()
-    Controls.PaintOutline(row.selected, Controls.GOLD)
+    Controls.PaintOutline(row.selected, Controls.SearchAccent or Controls.GOLD)
     for _, t in ipairs(row.selected) do t:SetShown(open ~= nil and open == entry.id) end
     markers(row, entry)
     return h
@@ -963,7 +971,8 @@ local function playerActions(row, entry, width, y, stack)
         b:SetPoint("LEFT", row, "LEFT", x, y + dy)
         b:SetWidth(w)
         b.muted = ns.Window.View() == "ALL"
-        Controls.Color(b.label, b.muted and Controls.TEXT or Controls.GOLD)
+        b.labelColor = b.muted and Controls.TEXT or Controls.GOLD
+        Controls.Color(b.label, b.labelColor)
         b:SetOff(not usable, entry.delisted and L.DELISTED or L.UNKNOWN_PLAYER)
         b:Show()
         right = x - PAD
@@ -1027,11 +1036,11 @@ local function recruitRow(row, entry, width, elapsed)
     row.area:SetText(entry.areaCached and L.CACHED_AREA:format(area) or area)
     Controls.Color(row.area, entry.destination and Controls.GREEN or Controls.TEXT)
     Controls.Restyle(row.zone, entry.destination and Controls.GREEN or Controls.DIM)
-    row.zone:SetText(entry.inDungeon and L.INSIDE or entry.destination and L.ZONE_MATCH:format(ns.Abbrev.For(Activities.Info(entry.destination))) or L.LOCATION)
+    row.zone:SetText(entry.inDungeon and insideLabel(entry) or entry.destination and L.ZONE_MATCH:format(ns.Abbrev.For(Activities.Info(entry.destination))) or L.LOCATION)
     if narrow then
         row.zone:Hide()
         if entry.destination then
-            row.area:SetText((entry.inDungeon and (L.INSIDE .. " ·") or L.ZONE_SHORT) .. " " .. area)
+            row.area:SetText((entry.inDungeon and (insideLabel(entry) .. " ·") or L.ZONE_SHORT) .. " " .. area)
         end
         place(row.age, PAD, actionsY, AGE_W)
         place(row.note, PAD * 2 + AGE_W, actionsY, right - PAD * 2 - AGE_W)
@@ -1112,7 +1121,7 @@ local function layoutPlayer(row, entry, width, elapsed)
     row.name:SetText(type(entry.leader) == "string" and entry.leader or L.UNKNOWN_PLAYER)
     local area = type(entry.area) == "string" and entry.area ~= "" and entry.area or L.UNKNOWN_AREA
     if entry.areaCached then area = L.CACHED_AREA:format(area)
-    elseif entry.inDungeon then area = L.INSIDE .. " · " .. area
+    elseif entry.inDungeon then area = insideLabel(entry) .. " · " .. area
     elseif entry.destination then area = L.ZONE_SHORT .. " " .. area end
     row.area:SetText(area)
     Controls.Color(row.area, entry.destination and Controls.GREEN or Controls.TEXT)

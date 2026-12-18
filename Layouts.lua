@@ -8,6 +8,7 @@ local S = Settings.Get
 -- chips, the result list (Rows.lua), the group details (Detail.lua) and
 -- the leader line (Column.lua). A layout only places them:
 --
+--   FIELDBOOK  category tabs, inline group details and a listing footer.
 --   SIDEBAR  the activity list as a column on the left; listing, filters
 --            and list on the right; details float beside the window.
 --   DETAILS  an activity button at the top opens the activity list in a
@@ -22,8 +23,9 @@ local S = Settings.Get
 local Layouts = {}
 ns.Layouts = Layouts
 
-Layouts.ORDER = { "SIDEBAR", "DETAILS" }
+Layouts.ORDER = { "FIELDBOOK", "SIDEBAR", "DETAILS" }
 local SIZE_KEYS = {
+    FIELDBOOK = { "bookWidth", "bookHeight" },
     SIDEBAR = { "width", "height" },
     DETAILS = { "detailsWidth", "detailsHeight" },
 }
@@ -45,6 +47,7 @@ function Layouts.Current()
     return SIZE_KEYS[mode] and mode or Settings.DEFAULTS.layout
 end
 
+function Layouts.Fieldbook() return Layouts.Current() == "FIELDBOOK" end
 function Layouts.EmbedsDetail() return Layouts.Current() == "DETAILS" end
 
 -- The width and height settings of a layout (the current one by default).
@@ -69,6 +72,10 @@ end
 
 -- "Dungeons (2)": the category and how many activities are ticked.
 function Layouts.ActivityLabel()
+    if Layouts.Fieldbook() then
+        local ids = ns.Window.CheckedList()
+        return #ids > 0 and ns.Rows.ActivityText(ids) or L.BOOK_PICK
+    end
     local name = ns.Side.CategoryName(S("category"))
     local n = #ns.Window.CheckedList()
     if n > 0 then return L.ACTIVITY_BUTTON:format(name, n) end
@@ -79,7 +86,7 @@ local function updateButton(f)
     local b = f.activity
     b:SetLabel(Layouts.ActivityLabel())
     b:SetOn(Layouts.PopupShown(f))
-    b:SetWidth(math.floor(b.label:GetStringWidth() + 32))
+    if not Layouts.Fieldbook() then b:SetWidth(math.floor(b.label:GetStringWidth() + 32)) end
 end
 
 -- The activity list in the popup: above the window's other parts.
@@ -88,12 +95,16 @@ local function placeSideInPopup(f, height)
     local h = math.max(160, math.min(POPUP_H, height - 60))
     -- Wide enough for every category radio on one line (capped to the screen).
     local w = math.min(math.max(POPUP_W, ns.Side.CategoriesWidth()), math.max(POPUP_W, UIParent:GetWidth() - 40))
+    if Layouts.Fieldbook() then
+        w = math.min(420, f:GetWidth() - 2 * PAD)
+        h = math.max(160, math.min(h, height - POPUP_HEADER - 94))
+    end
     popup.width = w
     popup:SetSize(w, h)
     popup:ClearAllPoints()
     popup:SetPoint("TOPLEFT", f.activity, "BOTTOMLEFT", 0, -4)
     ns.Window.ApplyLook(popup, w, h)
-    popup.header.title:SetText(L.ACTIVITIES)
+    popup.header.title:SetText(Layouts.Fieldbook() and ns.Side.CategoryName(S("category")) or L.ACTIVITIES)
     ns.Header.Layout(popup.header, w)
     side:SetFrameStrata("DIALOG")
     side:SetFrameLevel(popup:GetFrameLevel() + 5)
@@ -146,6 +157,7 @@ end
 
 function Layouts.Create(f)
     f.queue = createQueuePicker(f)
+    ns.Fieldbook.Create(f)
     f.activity = Controls.Button(f, { text = "", icon = "ChevronDown",
         onClick = function() Layouts.TogglePopup(f) end, tip = function() return L.TIP_ACTIVITY_BUTTON end })
     local tips = { ALL = "TIP_VIEW_ALL", GROUP = "TIP_VIEW_GROUP", PLAYER = "TIP_VIEW_PLAYER" }
@@ -218,7 +230,7 @@ function Layouts.ColumnShown()
 end
 
 -- Keep my solo listing choices separate from the player search filter.
-local function queueRow(f, x, y, width)
+local function queueRow(f, x, y, width, noFold)
     local q = f.queue
     local allowed, selected, any = ns.Roles.Allowed(), ns.Roles.Selected(), ns.Roles.IsAny()
     local h = math.max(Controls.ChipHeight(), S("buttonTextSize") + 4)
@@ -244,6 +256,7 @@ local function queueRow(f, x, y, width)
         end
     end
     at(q, f, x, y, width, top + h)
+    if noFold then return y + top + h end
     if offset + f.fold:GetWidth() > width then top = top + h + 3 end
     at(f.fold, f, x + width - f.fold:GetWidth(), y + top + math.floor((h - f.fold:GetHeight()) / 2))
     return y + top + h + GAP
@@ -300,6 +313,7 @@ local function toolbar(f, x, y, width, folded)
 end
 
 function Layouts.UpdateSummary(f)
+    if Layouts.Fieldbook() then return ns.Fieldbook.Summary(f) end
     if not f.folded then f.summary:Hide(); return end
     local p = f.listing
     local fields = {}
@@ -325,6 +339,23 @@ end
 -- inner width (rows are laid out for it).
 function Layouts.Arrange(f, width, height, top)
     local mode = Layouts.Current()
+    local book = mode == "FIELDBOOK"
+    f.book:SetShown(book)
+    if book then
+        f.divider:Hide()
+        f.columnLine:Hide()
+        f.detail:Hide()
+        updateButton(f)
+        ns.Fieldbook.Arrange(f, width, height, top, queueRow)
+        placeSideInPopup(f, f:GetHeight())
+        return
+    end
+    f.filters:Show()
+    f.fold.primary = false
+    f.summary:SetHeight(0)
+    f.activity.label.styleName, f.activity.label.sizeKey = "small", "buttonTextSize"
+    f.activity.label:SetWidth(0)
+    Controls.Resize(f.activity)
     local x0, areaW = 0, width
     if mode == "SIDEBAR" then
         local sw = S("sideWidth")

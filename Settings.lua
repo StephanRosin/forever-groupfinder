@@ -32,10 +32,10 @@ Settings.DEFAULTS = {
     scale = 104,            -- percent
     locked = false,
     sideWidth = 190,        -- the side panel of the window
-    -- The arrangement (Layouts.lua): SIDEBAR (activity column) or DETAILS
-    -- (activities in a dropdown, list and a details column). Each has its
-    -- own size: width / height are the SIDEBAR's.
+    -- Layouts have independent sizes. The original width and height belong to SIDEBAR.
     layout = "DETAILS",
+    bookWidth = 1000,
+    bookHeight = 640,
     detailsWidth = 994,
     detailsHeight = 574,
 
@@ -138,6 +138,8 @@ Settings.RANGES = {
     height = { 320, 800 },
     scale = { 50, 150 },
     sideWidth = { 150, 280 },
+    bookWidth = { 720, 1300 },
+    bookHeight = { 400, 900 },
     detailsWidth = { 720, 1300 },
     detailsHeight = { 360, 900 },
     minInterval = { 1, 15 },

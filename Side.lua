@@ -127,6 +127,9 @@ function Side.Refresh()
         item.name:SetText(a.name)
         local on = checked[a.id] == true
         item.box:SetChecked(on)
+        local accent = Controls.SearchAccent
+        if accent then item.on:SetColorTexture(accent[1], accent[2], accent[3], 0.12)
+        else item.on:SetColorTexture(0.16, 0.13, 0.06, 1) end
         item.on:SetShown(on)
         item:Show()
     end
@@ -147,13 +150,17 @@ function Side.Toggle(id)
     ns.Window.Search()
 end
 
+local selections = {}
 function Side.SetCategory(id)
     if id == S("category") then return end
-    Settings.Set("category", id)
-    ns.Window.ResetChecked()
-    Side.Refresh()
-    ns.Window.ListingChanged()
-    ns.Window.Search()
+    local book = ns.Layouts.Fieldbook()
+    if book then
+        selections[S("category")] = ns.Window.CheckedList()
+        panel.search:SetText("")
+        panel.scroll:SetVerticalScroll(0)
+        ns.Window.Frame().list:SetVerticalScroll(0)
+    end
+    ns.Window.ChangeCategory(id, book and selections[id])
 end
 
 function Side.ToggleLevelRange()
@@ -206,7 +213,7 @@ end
 function Side.LayoutCategories(w)
     if not panel then return 0 end
     local x, line = 0, 0
-    local cats = Activities.Categories()
+    local cats = ns.Layouts.Fieldbook() and {} or Activities.Categories()
     for i, c in ipairs(cats) do
         local r = radio(i)
         r.categoryID = c.id

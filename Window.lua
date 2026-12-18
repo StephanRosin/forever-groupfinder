@@ -92,11 +92,11 @@ function Window.SetCheckedList(ids)
 end
 
 -- A new category starts empty, except for my listing's activities in it.
-function Window.ResetChecked()
+function Window.ResetChecked(category)
     checked = {}
     local entry = Finder.ActiveEntry()
     local inCategory = {}
-    for _, id in ipairs(Finder.Activities(S("category"))) do inCategory[id] = true end
+    for _, id in ipairs(Finder.Activities(category or S("category"))) do inCategory[id] = true end
     for _, id in ipairs(entry and entry.activityIDs or {}) do   -- plain: Finder converted the entry
         if inCategory[id] then checked[id] = true end
     end
@@ -152,6 +152,18 @@ local function startSearch()
     Window.UpdateHeader()
     if empty then Window.RenderList() end
     return ok, reason
+end
+
+-- The synchronous settings notification already refreshes the list.
+-- Prepare the selection first so no row uses a target from the old category.
+function Window.ChangeCategory(id, saved)
+    if saved then
+        Window.SetCheckedList(saved)
+    else
+        Window.ResetChecked(id)
+    end
+    Settings.Set("category", id)
+    return startSearch()
 end
 
 function Window.Search()
@@ -308,7 +320,7 @@ local function emptyText()
     if status == "unavailable" then return L.MSG_CANNOT_USE end
     if status == "failed" then return L.MSG_SEARCH_FAILED end
     if status == "searching" then return L.SEARCHING end
-    if not receivedAt then return L.HINT_START end
+    if not receivedAt then return Layouts.Fieldbook() and L.BOOK_HINT or L.HINT_START end
     return L.NO_RESULTS
 end
 
@@ -373,10 +385,16 @@ function Window.RenderList()
     local heights = { GROUP = S("rowHeight"), PLAYER = Rows.PlayerHeight(width), DIVIDER = Rows.DIVIDER_H }
     local plan = { width = width, buffer = math.max(heights.GROUP, heights.PLAYER) }
     local y = 0
+    local inline = Layouts.Fieldbook() and ns.Detail.Row()
+    local detailTop
     local function place(kind, entry)
         local bottom = y + heights[kind]
         plan[#plan + 1] = { kind = kind, entry = entry, top = y, bottom = bottom }
         y = bottom
+        if inline and not detailTop and kind == "GROUP" and entry.id == inline.id then
+            detailTop = y
+            y = y + ns.Detail.LayoutInline(width, y)
+        end
     end
     local showGroups = view ~= "PLAYER"
     local showPlayers = view == "PLAYER" or (view == "ALL" and S("showPlayers"))
@@ -405,6 +423,7 @@ function Window.RenderList()
             for _, row in ipairs(built.players) do place("PLAYER", row) end
         end
     end
+    if inline and not detailTop then ns.Detail.ClearInline() end
     local message = emptyText()
     if status == "idle" and receivedAt and S("hideLowRatings") and Window.LowCount() > 0 then
         message = L.LOW_EMPTY:format(Window.LowCount())
@@ -415,6 +434,16 @@ function Window.RenderList()
     f.list.empty:SetShown(total == 0)
     f.list:SetContentHeight(y)
     f.list.plan = plan
+    if detailTop and f.inline.reveal then
+        f.inline.reveal = nil
+        local scroll = f.list:GetVerticalScroll()
+        local rowTop = detailTop - heights.GROUP
+        local endY = detailTop + f.inline:GetHeight()
+        if rowTop < scroll or endY > scroll + f.list:ViewHeight() then
+            f.list:SetVerticalScroll(math.max(0, math.min(rowTop, y - f.list:ViewHeight())))
+            f.list:UpdateThumb()
+        end
+    end
     paintVisible()
 end
 
@@ -553,13 +582,13 @@ function Window.LayoutFilters()
     end
     rb:SetWidth(math.floor(widest + 34))
     Window.UpdateRefresh()
-    local items = { rb }
+    local items = Layouts.Fieldbook() and {} or { rb }
     chips.room:SetLabel(ns.Roles.IsAny() and L.ROOM_ME or L.ROOM_SHORT:format(ns.Roles.Text()))
     chips.room:SetChecked(S("filterMyRole"))
     local showRoom = view == "GROUP" or (view == "ALL" and f.folded)
     chips.room:SetShown(showRoom)
-    if showRoom then items[#items + 1] = chips.room end
-    if view == "PLAYER" then
+    if showRoom and not Layouts.Fieldbook() then items[#items + 1] = chips.room end
+    if view == "PLAYER" and not Layouts.Fieldbook() then
         chips.role:SetLabel(roleFilter and L[ns.Roles.LABEL[roleFilter]] or L.ANY_ROLE)
         chips.role:SetOn(roleFilter ~= nil)
         items[#items + 1] = chips.role
@@ -612,7 +641,7 @@ local function createFilters(parent)
     end
     -- The refresh: a large labelled button with the list's age; searches
     -- (a click), glows while the list is outdated.
-    f.refresh = Controls.Button(bar, { text = "", icon = "Reset", onClick = function() Window.Search() end,
+    f.refresh = Controls.Button(parent, { text = "", icon = "Reset", onClick = function() Window.Search() end,
         tip = function(self)
             if status == "failed" then return L.MSG_SEARCH_FAILED end
             if status == "unavailable" then return L.MSG_CANNOT_USE end
@@ -623,7 +652,7 @@ local function createFilters(parent)
     f.refresh.glow:SetPoint("BOTTOMRIGHT", 3, -3)
     f.refresh.glow:SetColorTexture(1, 0.79, 0.19, 0.5)
     f.refresh.glow:Hide()
-    bar.chips.room = Controls.CheckLabel(bar, { onClick = function() Window.ToggleFilter("filterMyRole") end,
+    bar.chips.room = Controls.CheckLabel(parent, { onClick = function() Window.ToggleFilter("filterMyRole") end,
         tip = function() return L.TIP_FILTER_ROOM_FOR_ME end })
     bar.chips.role = Controls.Chip(parent, { icon = "ChevronDown",
         tip = function() return L.TIP_PLAYER_ROLE end, onClick = function(owner)
@@ -762,6 +791,7 @@ local LINE = { 0.16, 0.16, 0.16, 1 }   -- the dividers' grey (a theme may have i
 
 local function layout(width, height)
     f.layoutWidth, f.layoutHeight = width, height
+    Controls.SearchAccent = Layouts.Fieldbook() and ns.Fieldbook.Accent() or nil
     Controls.ApplySizes()   -- button / chip heights and text size from the settings
     f:SetSize(width, height)
     Controls.Restyle(f.header.title)
@@ -866,6 +896,7 @@ local function create()
     f.column = ns.Column.Create(f)
     Layouts.Create(f)
     f.list = Controls.Scroll(f)
+    f.inline = ns.Detail.CreateInline(f.list.child)
     f.list.empty = Controls.Text(f.list, "comment")
     f.list.empty:SetPoint("TOPLEFT", 4, -6)
     f.pool = Rows.NewPool(f.list.child)
@@ -951,7 +982,11 @@ Finder.On("ACTIVE_ENTRY", listingEvent)
 ns.On("PLAYER_REGEN_DISABLED", function() if f then Window.ListingChanged() end end)
 ns.On("PLAYER_REGEN_ENABLED", function() if f then Window.ListingChanged() end end)
 Finder.On("EXPIRED", listingEvent)
-Finder.On("AVAILABILITY", function() if Window.IsShown() then ns.Side.Refresh() end end)
+Finder.On("AVAILABILITY", function()
+    if not Window.IsShown() then return end
+    ns.Side.Refresh()
+    if Layouts.Fieldbook() then Window.Arrange(); paintVisible() end
+end)
 local function rosterChanged()
     if Window.IsShown() then rosterDirty = true end
 end

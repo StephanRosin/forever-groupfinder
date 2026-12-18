@@ -9,7 +9,7 @@ return function(t)
     M.state.group = true
     W.SetCheckedList({})
     ns.Roles.Set({ healer = true, dps = true })
-    ns.Settings.SetMany({ width = 994, height = 672, layout = "SIDEBAR", filterMyRole = true })
+    ns.Settings.SetMany({ width = 994, height = 672, bookWidth = 994, bookHeight = 672, layout = t.layout, filterMyRole = true })
     for i = 1, 187 do
         local name = "Player" .. i
         local members = { member(name, "PRIEST", 60, "Westfall", { healer = true, dps = true }) }

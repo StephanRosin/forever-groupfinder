@@ -179,7 +179,7 @@ Themes.SPECS.GLASS_HD.look.bgAlpha = 60
 -- headers' colour.
 
 -- What "Take positions from" copies: the window's place and every size.
-Themes.PLACEMENT = { "point", "relPoint", "x", "y", "width", "height", "detailsWidth", "detailsHeight", "sideWidth",
+Themes.PLACEMENT = { "point", "relPoint", "x", "y", "width", "height", "detailsWidth", "detailsHeight", "bookWidth", "bookHeight", "sideWidth",
     "scale" }
 
 local function copy(v)
