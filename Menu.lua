@@ -92,19 +92,20 @@ local function showOwn(owner, d)
         if UISpecialFrames then table.insert(UISpecialFrames, "ForeverGroupFinderMenu") end
     end
     local list = flatten(d, 0, {})
+    local width = MENU_W
     for _, line in ipairs(own.lines) do line:Hide() end
     for i, entry in ipairs(list) do
         local item, line = entry.item, ownLine(i)
         line.item = item
         line:ClearAllPoints()
         line:SetPoint("TOPLEFT", own, "TOPLEFT", 1, -1 - (i - 1) * ITEM_H)
-        line:SetWidth(MENU_W - 2)
         local x = 6 + entry.depth * INDENT
         local marked = (item.kind == "checkbox" or item.kind == "radio")
         line.text:ClearAllPoints()
         line.text:SetPoint("LEFT", line, "LEFT", x + (marked and 14 or 0), 0)
         line.text:SetPoint("RIGHT", line, "RIGHT", -6, 0)
         line.text:SetText(item.kind == "divider" and "" or (item.text or ""))
+        width = math.max(width, math.min(460, math.ceil(line.text:GetStringWidth() + x + 12 + (marked and 14 or 0))))
         Controls.Color(line.text, item.kind == "title" and Controls.GOLD or Controls.TEXT)
         line.mark:ClearAllPoints()
         local isRadio = item.kind == "radio"
@@ -116,7 +117,8 @@ local function showOwn(owner, d)
         line:SetAlpha(item.disabled and Controls.DISABLED_ALPHA or 1)
         line:Show()
     end
-    own:SetSize(MENU_W, #list * ITEM_H + 2)
+    for i = 1, #list do own.lines[i]:SetWidth(width - 2) end
+    own:SetSize(width, #list * ITEM_H + 2)
     own:ClearAllPoints()
     own:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -2)
     own:Show()
@@ -135,35 +137,44 @@ end
 
 -- The row menu ------------------------------------------------------------------------
 
--- The whisper templates, expanded for the row's first activity; each one
+-- The whisper templates, expanded for the shared activity; each one
 -- whispers the leader (seen only with the option "Whispering marks seen").
 function Menu.AddWhisperTemplates(parent, row)
-    local leader = row.leader
-    local firstActivity = type(row.activityIDs) == "table" and row.activityIDs[1] or nil   -- plain: Finder converted the row
-    for _, text in ipairs(ns.Settings.Get("whisperTemplates")) do
+    local id, guid, leader, key = row.id, row.partyGUID, row.leader, row.key
+    local firstActivity = row.target or type(row.activityIDs) == "table" and row.activityIDs[1] or nil   -- plain: Finder converted the row
+    local texts = ns.Settings.Get("whisperTemplates")
+    if row.kind == "PLAYER" and ns.Settings.SameValue(texts, ns.Settings.DEFAULTS.whisperTemplates) then
+        local activity = firstActivity and ns.Activities.Name(firstActivity)
+        texts = { activity and activity ~= "" and L.RECRUIT_WHISPER or L.RECRUIT_ANY }
+    end
+    for _, text in ipairs(texts) do
         local expanded = ns.Listing.Expand(text, firstActivity)
         local item = parent:CreateButton(expanded, function()
+            if not ns.Finder.CanContact(id, guid, leader) then return end
             ns.Finder.Whisper(leader, expanded)
-            ns.Window.Whispered(row.key)
+            ns.Window.Whispered(key)
         end)
-        if type(leader) ~= "string" and item.SetEnabled then item:SetEnabled(false) end
+        if (type(leader) ~= "string" or row.delisted or row.own) and item.SetEnabled then item:SetEnabled(false) end
     end
 end
 
 -- row: a row from Results.Build. Every entry acts on its leader / key.
 function Menu.BuildRowMenu(root, row)
     local Finder, Memory, Listing = ns.Finder, ns.Memory, ns.Listing
-    local leader = row.leader
+    local resultID, guid, leader, key = row.id, row.partyGUID, row.leader, row.key
     local hasName = type(leader) == "string" and leader ~= ""
     root:CreateTitle(hasName and leader or L.UNKNOWN_PLAYER)
     local whisper = root:CreateButton(L.MENU_WHISPER, function()
+        if not Finder.CanContact(resultID, guid, leader) then return end
         Finder.Whisper(leader)
-        ns.Window.Whispered(row.key)
+        ns.Window.Whispered(key)
     end)
     local templates = root:CreateButton(L.MENU_WHISPER_TEMPLATE)
     Menu.AddWhisperTemplates(templates, row)
     -- Invite only for a solo player: a group is joined by whispering its leader.
-    local invite = row.kind ~= "GROUP" and root:CreateButton(L.MENU_INVITE, function() Finder.Invite(leader) end) or nil
+    local invite = row.kind ~= "GROUP" and root:CreateButton(L.MENU_INVITE, function()
+        if Finder.CanContact(resultID, guid, leader) then Finder.Invite(leader) end
+    end) or nil
     root:CreateDivider()
     root:CreateButton(L.MENU_MARK_SEEN, function()
         Memory.MarkSeen(row.key)
@@ -178,8 +189,13 @@ function Menu.BuildRowMenu(root, row)
         root:CreateDivider()
         root:CreateButton(L.MENU_REPORT_PLAYER, function() Finder.ReportListing(id, partyGUID, leader) end)
     end
+    if row.delisted or row.own or not hasName then
+        for _, item in pairs({ whisper, templates, invite }) do
+            if item.SetEnabled then item:SetEnabled(false) end
+        end
+    end
     if not hasName then
-        for _, item in pairs({ whisper, templates, invite, ignore, rate }) do
+        for _, item in pairs({ ignore, rate }) do
             if item.SetEnabled then item:SetEnabled(false) end
         end
     end

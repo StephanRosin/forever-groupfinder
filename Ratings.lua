@@ -68,10 +68,37 @@ function Ratings.Stars(n)
     return table.concat(out)
 end
 
+Ratings.LOW = 2
+
+-- A group can have an unrated leader and a poorly rated member, or vice versa.
+function Ratings.Lowest(row)
+    local lowest, who
+    local rated, count = {}, 0
+    local function consider(name)
+        local r = Ratings.Get(name)
+        if not r then return end
+        local key = Ratings.Key(name)
+        if not rated[key] then rated[key], count = true, count + 1 end
+        if not lowest or r.stars < lowest then lowest, who = r.stars, name end
+    end
+    consider(row.leader)
+    for _, member in ipairs(row.members) do consider(member.name) end
+    return lowest, who, count
+end
+
+function Ratings.Coverage(row)
+    return L.COVERAGE:format(row.ratedCount or 0, row.numMembers or #row.members)   -- plain: Finder converted this count
+end
+
+function Ratings.Score(stars)
+    if not stars then return "—" end
+    return star(stars <= Ratings.LOW and "255:101:85" or STAR_ON) .. stars
+end
+
 -- " ★4" after a name in the list; "" when unrated.
 function Ratings.Badge(name)
     local r = Ratings.Get(name)
-    return r and (" " .. star(STAR_ON) .. r.stars) or ""
+    return r and (" " .. Ratings.Score(r.stars)) or ""
 end
 
 -- The rating as lines for a tooltip or the detail panel: add(text, color, wrap).
@@ -84,7 +111,7 @@ end
 
 -- After a change: what shows ratings follows.
 local function refresh()
-    if ns.Window and ns.Window.IsShown() then ns.Window.RefreshRows() end
+    if ns.Window and ns.Window.IsShown() then ns.Window.Rebuild() end
     if ns.Detail and ns.Detail.IsShown() then ns.Detail.Refresh() end
 end
 

@@ -39,6 +39,37 @@ local status = "idle"      -- idle, searching, failed, unavailable
 local filterText = ""
 local receivedQuery = nil  -- Finder.QueryKey of the results on screen
 
+-- The purpose of this search is local to the window. A new session
+-- starts with the combined list and the user's normal sort order.
+local view, roleFilter, recruitSort = "ALL", nil, "ZONE"
+
+function Window.View() return view end
+function Window.RoleFilter() return roleFilter end
+function Window.RecruitSort() return recruitSort end
+
+local function resetList()
+    f.list:SetVerticalScroll(0)
+    Window.Rebuild()
+end
+
+function Window.SetView(mode)
+    if view == mode then return end
+    view = mode
+    if mode == "PLAYER" then ns.Detail.Close() end
+    f.foldListing = mode ~= "ALL"
+    resetList()
+end
+
+function Window.SetRoleFilter(role)
+    roleFilter = role
+    resetList()
+end
+
+function Window.SetRecruitSort(mode)
+    recruitSort = mode
+    resetList()
+end
+
 -- Checked activities ----------------------------------------------------------------------
 
 function Window.Checked() return checked end
@@ -96,6 +127,7 @@ end
 -- older query. The refresh button glows; the next click that may search
 -- runs the current query.
 function Window.Outdated()
+    if status == "failed" or status == "unavailable" then return true end
     local current = Finder.QueryKey(Window.Query())
     if Finder.IsSearching() then return Finder.LastQuery() ~= current end
     return receivedQuery ~= current
@@ -108,6 +140,7 @@ function Window.Search()
     local canUse = Finder.CanUse()
     if not canUse then
         status = "unavailable"
+        Window.UpdateRefresh()
         Window.RenderList()
         return false, "unavailable"
     end
@@ -145,7 +178,11 @@ local function context(withFilters)
     local activities = {}
     for id in pairs(checked) do activities[id] = true end
     return {
-        filters = withFilters and { myRole = S("filterMyRole"), levelFits = S("filterLevelFits"),
+        roleFilter = view == "PLAYER" and roleFilter or nil,
+        recruiting = view == "PLAYER",
+        recruitSort = view == "PLAYER" and recruitSort or nil,
+        destination = Activities.DestinationMatcher(activities),
+        filters = withFilters and { hideLowRatings = S("hideLowRatings"), myRole = S("filterMyRole"), levelFits = S("filterLevelFits"),
             hideSeen = S("hideSeen"), text = filterText, activities = activities, categoryID = S("category"),
             playstyles = Window.PlaystyleSet(), classes = S("hideClassTaken") and myClasses() or nil } or {},
         activityCategory = function(id)
@@ -162,8 +199,11 @@ end
 -- Sorted and filtered anew from the last full result set (a filter changed).
 function Window.Rebuild()
     built = Results.Build(results, context(true))
-    Window.RenderList()
-    ns.Column.Refresh()   -- arranges again: the leader line and the counters may change
+    if f then
+        if ns.Detail.OpenID() then ns.Detail.OnResults(results) end
+        Window.Arrange()
+        Window.RenderList()
+    end
 end
 
 local function onResults()
@@ -175,31 +215,44 @@ local function onResults()
     if Window.IsShown() then
         Window.Rebuild()
         Window.UpdateHeader()
-        ns.Detail.OnResults()
     end
 end
 
--- One result changed (full, delisted, a new comment): its row is updated
--- where it is; the order changes with the next full result set only.
+-- Keep changes in place unless they can affect visibility, recruitment order,
+-- the low rating count or an open group detail.
 local function onResultUpdated(id)
     if type(id) ~= "number" then return end
+    -- Filtered players can become eligible again. Keep the raw cache
+    -- current even when no visible widget exists for this ID.
+    local fresh, found
+    for i, r in ipairs(results) do
+        if r.id == id then
+            found = true
+            fresh = Finder.Result(id)
+            if fresh then results[i] = fresh else r.isDelisted = true end
+            break
+        end
+    end
+    if not found then return end
+    if view == "PLAYER" or S("hideLowRatings") or ns.Detail.OpenID() == id then
+        Window.Rebuild()
+        return
+    end
     for _, list in ipairs({ built.groups, built.players }) do
         for _, row in ipairs(list) do
             if row.id == id then
-                local fresh = Finder.Result(id)
                 local new
-                -- The cached set follows, so a later rebuild (a settings
-                -- refresh) shows the same as this row.
-                for i, r in ipairs(results) do
-                    if r.id == id then
-                        if fresh then results[i] = fresh else r.isDelisted = true end
-                    end
-                end
                 if fresh then
                     local b = Results.Build({ fresh }, context(false))
                     new = b.groups[1] or b.players[1]
                 end
                 if new then
+                    local oldLow = row.stars and row.stars <= ns.Ratings.LOW or false
+                    local newLow = new.stars and new.stars <= ns.Ratings.LOW or false
+                    if row.kind ~= new.kind or oldLow ~= newLow then
+                        Window.Rebuild()
+                        return
+                    end
                     for k in pairs(row) do row[k] = nil end
                     for k, v in pairs(new) do row[k] = v end
                 else
@@ -207,6 +260,7 @@ local function onResultUpdated(id)
                 end
                 Window.RelayoutRow(row)
                 ns.Detail.OnUpdated(row)
+                if f then Window.Arrange() end
                 return
             end
         end
@@ -256,14 +310,16 @@ function Window.RenderList()
         row:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -y)
         y = y + Rows.Layout(row, entry, width, elapsed)
     end
-    local total = #built.groups + #built.players
+    local showGroups = view ~= "PLAYER"
+    local showPlayers = view == "PLAYER" or (view == "ALL" and S("showPlayers"))
+    local total = (showGroups and #built.groups or 0) + (showPlayers and #built.players or 0)
     if total > 0 then
         -- Groups in one section per activity, in the activity list's order;
         -- a click on a section header folds it (remembered this session).
         local order = {}
         for _, a in ipairs(Activities.List(S("category"))) do order[#order + 1] = a.id end
-        local sections = Results.Sections(built.groups, Window.CheckedList(), order)
-        if #sections == 0 then place("DIVIDER", { text = L.DIVIDER_GROUPS:format(0) }) end
+        local sections = showGroups and Results.Sections(built.groups, Window.CheckedList(), order) or {}
+        if showGroups and #sections == 0 then place("DIVIDER", { text = L.DIVIDER_GROUPS:format(0) }) end
         for i, section in ipairs(sections) do
             if i > 1 then y = y + Window.GROUP_SECTION_GAP end
             local id = section.id
@@ -275,13 +331,19 @@ function Window.RenderList()
                 for _, row in ipairs(section.rows) do place("GROUP", row) end
             end
         end
-        if S("showPlayers") then
-            if #built.groups > 0 then y = y + Window.SECTION_GAP end   -- breathing room between the two lists
+        if showPlayers then
+            if showGroups and #built.groups > 0 then y = y + Window.SECTION_GAP end   -- breathing room between the two lists
             place("DIVIDER", { text = L.DIVIDER_PLAYERS:format(#built.players), sort = true })
             for _, row in ipairs(built.players) do place("PLAYER", row) end
         end
     end
-    f.list.empty:SetText(total > 0 and "" or emptyText())
+    local message = emptyText()
+    if status == "idle" and receivedAt and S("hideLowRatings") and Window.LowCount() > 0 then
+        message = L.LOW_EMPTY:format(Window.LowCount())
+    end
+    f.list.empty:SetWidth(width - 8)
+    f.list.empty:SetWordWrap(true)
+    f.list.empty:SetText(total > 0 and "" or message)
     f.list.empty:SetShown(total == 0)
     f.list:SetContentHeight(y)
 end
@@ -320,6 +382,12 @@ function Window.RefreshRows()
     for _, row in ipairs(f.pool.used) do
         if row.entry then Rows.Layout(row, row.entry, width, elapsed) end
     end
+end
+
+function Window.LowCount()
+    local groups = view ~= "PLAYER" and built.lowGroups or 0
+    local players = (view == "PLAYER" or view == "ALL" and S("showPlayers")) and built.lowPlayers or 0
+    return (groups or 0) + (players or 0)
 end
 
 -- Filters ------------------------------------------------------------------------------------
@@ -407,10 +475,28 @@ function Window.LayoutFilters()
     chips.playstyle:SetOn(ps > 0)
     -- The refresh button first, as wide as its longest label (no jumping).
     local rb = f.refresh
-    rb:SetLabel(L.REFRESH_BUTTON .. " · " .. L.AGE_MINUTES:format(59))
-    rb:SetWidth(math.floor(rb.label:GetStringWidth() + 34))
+    local widest = 0
+    for _, label in ipairs({ L.REFRESH_BUTTON .. " · " .. L.AGE_MINUTES:format(59), L.SEARCHING,
+        L.SEARCH_ERROR .. " · " .. L.AGE_MINUTES:format(59) }) do
+        rb:SetLabel(label)
+        widest = math.max(widest, rb.label:GetStringWidth())
+    end
+    rb:SetWidth(math.floor(widest + 34))
     Window.UpdateRefresh()
-    local items = { rb, chips.filterLevelFits, chips.hideSeen, chips.hideClassTaken, chips.language, chips.playstyle }
+    local items = { rb }
+    chips.room:SetLabel(L.ROOM_SHORT)
+    chips.room:SetChecked(S("filterMyRole"))
+    chips.room:SetShown(view == "GROUP")
+    if view == "GROUP" then items[#items + 1] = chips.room end
+    if view == "PLAYER" then
+        chips.role:SetLabel(roleFilter and L[ns.Roles.LABEL[roleFilter]] or L.ANY_ROLE)
+        chips.role:SetOn(roleFilter ~= nil)
+        items[#items + 1] = chips.role
+    end
+    chips.role:SetShown(view == "PLAYER")
+    for _, key in ipairs({ "filterLevelFits", "hideSeen", "hideClassTaken", "language", "playstyle" }) do
+        items[#items + 1] = chips[key]
+    end
     for _, entry in ipairs({ { chips.ignored, #ns.Memory.IgnoreList(), L.CHIP_IGNORED },
         { chips.hidden, #ns.Memory.HiddenList(), L.CHIP_HIDDEN } }) do
         local c, count = entry[1], entry[2]
@@ -418,21 +504,23 @@ function Window.LayoutFilters()
         c:SetShown(count > 0)
         if count > 0 then items[#items + 1] = c end
     end
-    bar.text:SetSize(TEXT_W, chipH)
+    local textW = math.min(TEXT_W, math.max(62, width - rb:GetWidth() - 8))
+    bar.text:SetSize(textW, chipH)
     bar.text.hint:SetText(L.FILTER_TEXT)
     bar.text:ClearAllPoints()
     bar.text:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
     local x, line = 0, 0
+    local lineH = math.max(chipH, Controls.ButtonHeight())
     for _, c in ipairs(items) do
         local w = c.Fit and c:Fit() or c:GetWidth()
-        local limit = line == 0 and (width - TEXT_W - 8) or width
-        if x > 0 and x + w > limit then x, line = 0, line + 1 end
+        local limit = line == 0 and (width - textW - 8) or width
+        if x + w > limit and (x > 0 or line == 0) then x, line = 0, line + 1 end
         c:ClearAllPoints()
-        c:SetPoint("TOPLEFT", bar, "TOPLEFT", x, -line * (chipH + 4))
+        c:SetPoint("TOPLEFT", bar, "TOPLEFT", x, -line * (lineH + 4))
         c:Show()
         x = x + w + 6
     end
-    local h = (line + 1) * (chipH + 4) - 4
+    local h = (line + 1) * (lineH + 4) - 4
     bar:SetHeight(h)
     return h
 end
@@ -447,12 +535,26 @@ local function createFilters(parent)
     -- The refresh: a large labelled button with the list's age; searches
     -- (a click), glows while the list is outdated.
     f.refresh = Controls.Button(bar, { text = "", icon = "Reset", onClick = function() Window.Search() end,
-        tip = function(self) return self.outdated and L.TIP_OUTDATED or L.TIP_REFRESH end })
+        tip = function(self)
+            if status == "failed" then return L.MSG_SEARCH_FAILED end
+            if status == "unavailable" then return L.MSG_CANNOT_USE end
+            return self.outdated and L.TIP_OUTDATED or L.TIP_REFRESH
+        end })
     f.refresh.glow = f.refresh:CreateTexture(nil, "BACKGROUND", nil, -1)
     f.refresh.glow:SetPoint("TOPLEFT", -3, 3)
     f.refresh.glow:SetPoint("BOTTOMRIGHT", 3, -3)
     f.refresh.glow:SetColorTexture(1, 0.79, 0.19, 0.5)
     f.refresh.glow:Hide()
+    bar.chips.room = Controls.CheckLabel(bar, { onClick = function() Window.ToggleFilter("filterMyRole") end,
+        tip = function() return L.TIP_FILTER_ROOM_FOR_ME end })
+    bar.chips.role = Controls.Chip(bar, { icon = "ChevronDown", onClick = function(owner)
+        ns.Menu.Open(owner, function(root)
+            root:CreateRadio(L.ANY_ROLE, function() return not roleFilter end, function() Window.SetRoleFilter(nil) end)
+            for _, role in ipairs(ns.Roles.KEYS) do
+                root:CreateRadio(L[ns.Roles.LABEL[role]], function(r) return roleFilter == r end, Window.SetRoleFilter, role)
+            end
+        end)
+    end })
     bar.chips.language = Controls.Chip(bar, { text = "", icon = "ChevronDown",
         onClick = function(self) openLanguageMenu(self) end, tip = function() return L.TIP_LANGUAGES end })
     bar.chips.playstyle = Controls.Chip(bar, { text = "", icon = "ChevronDown",
@@ -488,14 +590,11 @@ end
 -- pulsing glow while the list is outdated.
 local AGE_COLOR = "|cff8c8a80"
 function Window.RefreshLabel()
-    local age
-    if Finder.IsSearching() then
-        age = L.SEARCHING
-    else
-        age = Controls.Age(Finder.LastSearchAge())
-    end
-    if not age then return L.REFRESH_BUTTON end   -- plain: our formatted text
-    return L.REFRESH_BUTTON .. AGE_COLOR .. " · " .. age .. "|r"
+    if Finder.IsSearching() then return L.SEARCHING end
+    local failed = status == "failed" or status == "unavailable"
+    local title = failed and L.SEARCH_ERROR or L.REFRESH_BUTTON
+    if not receivedAt then return title end
+    return title .. AGE_COLOR .. " · " .. Controls.Age(Window.Elapsed()) .. "|r"
 end
 
 function Window.UpdateRefresh()
@@ -506,6 +605,14 @@ function Window.UpdateRefresh()
     b.outdated = outdated
     b:SetOn(outdated)
     b.glow:SetShown(outdated)
+    local failed = status == "failed" or status == "unavailable"
+    if failed then Controls.Color(b.label, Controls.RED) end
+    local note = failed and receivedAt and L.STALE_RESULTS or ""
+    if f.header.note:GetText() ~= note then
+        f.header.note:SetText(note)
+        ns.Header.Layout(f.header, f.layoutWidth)
+    end
+    if failed then Controls.Color(f.header.note, Controls.RED) end
 end
 
 local function savePosition()
@@ -615,10 +722,15 @@ end
 -- The clock: ages, the remaining time and the expiry warning. Never searches.
 function Window.Tick()
     if not f then return end
-    Window.UpdateHeader()
+    if status == "searching" and not Finder.IsSearching() then
+        status = "failed"
+        Window.RenderList()
+    end
+    Window.UpdateRefresh()
     ns.Listing.Tick()
     ns.Undo.Tick()
     ns.ListingPanel.UpdateClock()
+    if f.folded then Layouts.UpdateSummary(f) end
     local elapsed = Window.Elapsed()
     for _, row in ipairs(f.pool.used) do
         if row.entry then Rows.SetAge(row, row.entry, elapsed) end
@@ -755,8 +867,11 @@ ns.On("PLAYER_REGEN_DISABLED", function() if f then Window.ListingChanged() end 
 ns.On("PLAYER_REGEN_ENABLED", function() if f then Window.ListingChanged() end end)
 Finder.On("EXPIRED", listingEvent)
 Finder.On("AVAILABILITY", function() if Window.IsShown() then ns.Side.Refresh() end end)
-ns.On("GROUP_ROSTER_UPDATE", listingEvent)
-ns.On("PLAYER_ROLES_ASSIGNED", listingEvent)
+local function rosterChanged()
+    if Window.IsShown() then Window.Rebuild() end
+end
+ns.On("GROUP_ROSTER_UPDATE", rosterChanged)
+ns.On("PLAYER_ROLES_ASSIGNED", rosterChanged)
 
 Settings.OnChange(function()
     if Window.IsShown() then Window.Refresh() end

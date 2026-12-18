@@ -1,0 +1,162 @@
+return function(t)
+    local ns, M, check, result, member, click = t.ns, t.M, t.check, t.result, t.member, t.click
+    local W, D, R, S, lfg = ns.Window, ns.Detail, ns.Ratings, ns.Settings, M.lfg
+    local f, oldMap = W.Frame(), C_Map
+    local function row(id)
+        for _, widget in ipairs(f.pool.used) do
+            if widget.entry and widget.entry.id == id then return widget end
+        end
+    end
+    C_Map = { GetMapInfo = function(id)
+        return { name = ({ [1436] = "Westfall", [1421] = "Silverpine", [1447] = "Azshara" })[id] }
+    end }
+    lfg.activities[22].mapID, lfg.activities[23].mapID = 36, 33
+    lfg.activities[92] = { fullName = "Blackmaw Hold", categoryID = 2, maxNumPlayers = 5 }
+    M.Fire("LFG_LIST_AVAILABILITY_UPDATE")
+    local match = ns.Activities.DestinationMatcher({ [92] = true })
+    check("Forever entrance zone", match({ activityIDs = { 92 }, area = "Azshara" }), 92)
+    check("other activity in the same zone is not a match", match({ activityIDs = { 22 }, area = "Azshara" }), nil)
+    lfg.results, lfg.members, lfg.counts = {}, {}, {}
+    result(81, "Guide", { member("Guide", "WARRIOR"), member("Risk", "MAGE"), member("New", "HUNTER") })
+    result(82, "Other", { member("Other", "WARRIOR"), member("New", "HUNTER") })
+    result(83, "Near", { member("Near", "PRIEST", 20, "Westfall", { healer = true }) }, { activityIDs = { 23, 22 } })
+    result(84, "Far", { member("Far", "DRUID", 20, "Silverpine", { healer = true }) }, { activityIDs = { 23, 22 } })
+    result(85, "Inside", { member("Inside", "MAGE", 20, "The Deadmines") })
+    result(86, "Own", { member("Own", "DRUID") }, { hasSelf = true })
+    R.Set("Guide", 5, "Reliable")
+    R.Set("Risk", 1, "Leaves early")
+    R.Set("Far", 5, "Fast healer")
+    R.Set("Near", 3, "Helpful")
+    W.SetCheckedList({ 22 })
+    S.SetMany({ layout = "DETAILS", filterMyRole = false, whisperTemplates = { "For {activity}?" } })
+    M.Fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+    local searches = #lfg.searches
+    click(f.views.GROUP)
+    check("group view folds listing", f.folded, true)
+    check("lowest score includes members", row(81).entry.stars, 1)
+    check("lowest score attribution", row(81).entry.ratedName, "Risk")
+    check("rated leader counted once", row(81).entry.ratedCount, 2)
+    check("coverage distinguishes partially rated groups", row(81).coverage:GetText(), "Risk · 2/3 rated")
+    check("low groups only", W.LowCount(), 1)
+    lfg.members[81][2].name = "Safe"
+    M.Fire("LFG_LIST_SEARCH_RESULT_UPDATED", 81)
+    check("low count updates even when not hiding", W.LowCount(), 0)
+    lfg.members[81][2].name = "Risk"
+    M.Fire("LFG_LIST_SEARCH_RESULT_UPDATED", 81)
+    check("low count increases on joining", W.LowCount(), 1)
+    local selected = row(81).entry
+    click(row(81))
+    check("member note visible", (function()
+        for _, line in ipairs(D.Lines(selected)) do if line.text == "Leaves early" then return true end end
+    end)(), true)
+    for _, slot in ipairs(f.detail.members) do
+        if slot.player == "Risk" then click(slot) end
+    end
+    check("clicking a member opens the correct personal note", R.Frame() and R.Frame().note:GetText(), "Leaves early")
+    R.Frame():Hide()
+    click(f.safe)
+    check("hidden group closes details", D.OpenID(), nil)
+    check("local filter does not mark delisted", selected.delisted, false)
+    check("unrated group still present", #W.Built().groups == 1 and row(82) ~= nil, true)
+    W.SetTextFilter("Guide")
+    check("all filtered explained", f.list.empty:GetText(), ns.L.LOW_EMPTY:format(1))
+    W.SetTextFilter("")
+    lfg.members[81][2].name = "Safe"
+    M.Fire("LFG_LIST_SEARCH_RESULT_UPDATED", 81)
+    check("changed roster can become visible", #W.Built().groups, 2)
+    lfg.members[81][2].name = "Risk"
+    M.Fire("LFG_LIST_SEARCH_RESULT_UPDATED", 81)
+    check("new low-rated member removes group", row(81), nil)
+    click(f.views.PLAYER)
+    check("own listing omitted", row(86), nil)
+    check("shared destination prioritized over distant five stars", W.Built().players[1].leader, "Near")
+    check("instance recognized", row(85).entry.inDungeon, true)
+    check("entrance region distinguished", row(83).entry.inDungeon, false)
+    check("unselected entrance ignored", row(84).entry.destination, nil)
+    check("shared activity in row", row(83).style:GetText(), "The Deadmines")
+    check("score clear of location", row(83).score._points.LEFT[3] + row(83).score:GetWidth() < row(83).pin._points.LEFT[3], true)
+    click(row(83), "RightButton")
+    local template = M.MenuFind(M.LastMenu(), "Whisper template").items[1]
+    check("shared activity in template", template.text, "For The Deadmines?")
+    click(row(83).whisper, "RightButton")
+    check("right click whisper offers the same activity", M.LastMenu().items[1].text, "For The Deadmines?")
+    S.Set("whisperTemplates", nil)
+    click(row(83).whisper, "RightButton")
+    check("recruiting default invites for shared activity", M.LastMenu().items[1].text,
+        "Hi! Would you like to join us for The Deadmines?")
+    M.MenuClick(M.LastMenu().items[1])
+    check("template is addressed to the selected player", M.tells[#M.tells].name, "Near")
+    click(row(83).whisper)
+    check("one click whisper", M.tells[#M.tells].name, "Near")
+    local invites = #M.invited
+    click(row(83).invite, "RightButton")
+    check("no right click invite", #M.invited, invites)
+    click(row(83).invite)
+    check("one click invite", M.invited[#M.invited], "Near")
+    W.SetRoleFilter("healer")
+    check("healers only", #W.Built().players, 2)
+    W.SetRecruitSort("RATING")
+    check("best rated first on demand", W.Built().players[1].leader, "Far")
+    click(row(83).score)
+    local dlg = R.Frame()
+    dlg.stars = 2
+    click(dlg.save)
+    check("rating edit immediately hides player", row(83), nil)
+    click(f.safe)
+    check("disabled filter brings player back", row(83).entry.stars, 2)
+    lfg.members[83][1].areaName = nil
+    M.Fire("LFG_LIST_SEARCH_RESULT_UPDATED", 83)
+    check("cached location clearly marked", row(83).area:GetText(), "Last seen · Westfall")
+    check("no stale zone match", row(83).entry.destination, nil)
+    click(row(83), "RightButton")
+    local oldMenu, beforeInvite, beforeWhisper = M.LastMenu(), #M.invited, #M.tells
+    lfg.results[83].partyGUID = "Party-reused"
+    lfg.results[83].leaderName, lfg.members[83][1].name = nil, nil
+    M.Fire("LFG_LIST_SEARCH_RESULT_UPDATED", 83)
+    M.MenuClick(M.MenuFind(oldMenu, ns.L.MENU_INVITE))
+    M.MenuClick(M.MenuFind(oldMenu, ns.L.MENU_WHISPER))
+    M.MenuClick(M.MenuFind(oldMenu, ns.L.MENU_WHISPER_TEMPLATE).items[1])
+    check("stale menu cannot invite", #M.invited, beforeInvite)
+    check("stale menu cannot whisper", #M.tells, beforeWhisper)
+    check("missing location not presented as cached", row(83).area:GetText(), ns.L.UNKNOWN_AREA)
+    check("result ID reuse cannot inherit rating", row(83).entry.stars, nil)
+    check("unknown player cannot be invited", row(83).invite.off, true)
+    lfg.results[83].isDelisted = true
+    M.Fire("LFG_LIST_SEARCH_RESULT_UPDATED", 83)
+    check("delisted player removed", row(83), nil)
+    W.SetRoleFilter(nil)
+    W.SetRecruitSort("ZONE")
+    S.SetMany({ layout = "SIDEBAR", width = 560, height = 320, buttonHeight = 30, buttonTextSize = 16 })
+    check("minimum size fits three player rows", f.list.viewHeight >= 18 + row(84):GetHeight() * 3, true)
+    check("narrow whisper fits before invite", row(84).whisper._points.LEFT[3] + row(84).whisper:GetWidth() < row(84).invite._points.LEFT[3], true)
+    click(f.fold)
+    check("expanded form retains results", f.list.viewHeight >= 18 + row(84):GetHeight() * 3, true)
+    check("all filters local", #lfg.searches, searches)
+    M.state.time = M.state.time + 82
+    click(f.refresh)
+    M.Fire("LFG_LIST_SEARCH_FAILED", "failed")
+    check("failed search keeps previous age", W.Elapsed() >= 82, true)
+    check("failed search explains old hits", f.header.note:GetText(), ns.L.STALE_RESULTS)
+    check("retry available", f.refresh.outdated, true)
+    M.Fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+    check("successful search clears failure", f.header.note:GetText(), "")
+    lfg.active = { activityIDs = { 22 }, duration = 1200 }
+    M.Fire("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+    W.SetCheckedList({})
+    W.ListingChanged()
+    local form = ns.ListingPanel.Frame()
+    check("empty update clearly disabled", form.post.off and form.post.label:GetText(), ns.L.NEED_ACTIVITY)
+    check("still able to delist", form.remove:IsShown(), true)
+    local before = #lfg.updates
+    click(form.post)
+    check("no empty update", #lfg.updates, before)
+    check("empty update cannot accidentally delist", lfg.active ~= nil, true)
+    lfg.active = nil
+    M.Fire("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+    C_Map = oldMap
+    ns.AccountDB().ratings = nil
+    W.SetCheckedList({ 22 })
+    S.ResetProfile()
+    S.Set("layout", "SIDEBAR")
+    click(f.views.ALL)
+end

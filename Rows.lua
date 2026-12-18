@@ -213,10 +213,21 @@ function Rows.TooltipLines(row, elapsed)
         -- DAMAGER then): their signed-up roles are the "Roles:" line below.
         local role = row.kind == "GROUP" and type(m.role) == "string" and ROLE_LABEL[m.role]
         if role then parts[#parts + 1] = L[role] end   -- plain: our own lookup
-        if type(m.area) == "string" and m.area ~= "" then parts[#parts + 1] = m.area end
+        if type(m.area) == "string" and m.area ~= "" then
+            parts[#parts + 1] = row.areaCached and L.CACHED_AREA:format(m.area) or m.area
+        end
         local r, g, b = Rows.ClassColor(m.classFile)
         add(left, { r, g, b }, table.concat(parts, " - "))
     end
+    if row.kind == "GROUP" then add(ns.Ratings.Coverage(row), Controls.DIM) end
+    if row.stars and row.kind == "GROUP" then
+        add(L.LOWEST_MEMBER:format(row.ratedName, ns.Ratings.Score(row.stars)), Controls.GOLD)
+        if row.ratedName ~= row.leader then
+            local r = ns.Ratings.Get(row.ratedName)
+            if r and r.note ~= "" then add(r.note, Controls.TEXT, nil, true) end
+        end
+    end
+    if row.destination then add(L.ZONE_HINT:format(Activities.Name(row.destination)), Controls.GREEN, nil, true) end
     local wanted = roleNames(row.roles)
     if #wanted > 0 then add(L.TIP_WANTED_ROLES:format(table.concat(wanted, ", ")), Controls.DIM) end
     if type(row.comment) == "string" and row.comment ~= "" then add(row.comment, { 1, 1, 1 }, nil, true) end
@@ -248,6 +259,7 @@ function Rows.SlotTooltipLines(slot)
     if class then lines[#lines + 1] = { text = class, color = { r, g, b } } end   -- plain: our own class lookup
     if roleText then lines[#lines + 1] = { text = roleText, color = Controls.TEXT } end
     if type(m.area) == "string" and m.area ~= "" then lines[#lines + 1] = { text = m.area, color = Controls.DIM } end
+    ns.Ratings.AddLines(function(text, color) lines[#lines + 1] = { text = text, color = color } end, m.name)
     return lines
 end
 
@@ -333,14 +345,15 @@ end
 -- in the right-click menu too); the age stays visible.
 function Rows.ShowInvite(row, on)
     if not row.invite then return end
-    row.invite:SetShown(on and row.invite.leader ~= nil)
+    row.invite:SetShown(row.recruiting or (on and row.invite.leader ~= nil))
 end
 
 -- Whisper the leader (or the player): a player row's left click; groups
 -- open the detail panel instead. Marks seen only with the option
 -- "Whispering marks seen".
 function Rows.Whisper(entry)
-    if type(entry.leader) ~= "string" then return end
+    if entry.delisted or entry.own or type(entry.leader) ~= "string" then return end
+    if not ns.Finder.CanContact(entry.id, entry.partyGUID, entry.leader) then return end
     ns.Finder.Whisper(entry.leader)
     ns.Window.Whispered(entry.key)
 end
@@ -350,7 +363,7 @@ end
 local function dimmable(row)
     local list = {}
     for _, key in ipairs({ "activity", "leaderName", "levels", "count", "more", "tag", "comment", "age", "style", "strike", "level", "class", "name", "pin",
-        "area", "invite" }) do
+        "area", "invite", "score", "coverage", "note", "zone", "whisper" }) do
         if row[key] then list[#list + 1] = row[key] end
     end
     for _, group in ipairs({ row.squares, row.roles, row.chips }) do
@@ -425,9 +438,20 @@ end
 function Rows.OpenSortMenu(owner)
     ns.Menu.Open(owner, function(root)
         root:CreateTitle(L.PLAYER_SORT)
+        if ns.Window.View() == "PLAYER" then
+            for _, mode in ipairs({ "ZONE", "RATING" }) do
+                root:CreateRadio(L["SORT_" .. mode], function(m) return ns.Window.RecruitSort() == m end,
+                    ns.Window.SetRecruitSort, mode)
+            end
+            root:CreateDivider()
+        end
         for _, mode in ipairs(ns.Results.PLAYER_SORTS) do
-            root:CreateRadio(L["PLAYER_SORT_" .. mode], function(m) return S("playerSort") == m end,
-                function(m) Settings.Set("playerSort", m) end, mode)
+            root:CreateRadio(L["PLAYER_SORT_" .. mode], function(m)
+                return (ns.Window.View() ~= "PLAYER" or not ns.Window.RecruitSort()) and S("playerSort") == m
+            end, function(m)
+                if ns.Window.View() == "PLAYER" then ns.Window.SetRecruitSort(nil) end
+                Settings.Set("playerSort", m)
+            end, mode)
         end
     end)
 end
@@ -449,8 +473,16 @@ local function layoutDivider(row, entry, width)
     row.text:SetPoint("LEFT", toggle and (PAD + 14) or (PAD + 2), 0)
     row.sort:SetShown(entry.sort == true)
     if entry.sort then
-        row.sort:SetLabel(L.PLAYER_SORT_BUTTON:format(L["PLAYER_SORT_" .. S("playerSort")]))
-        row.sort:SetWidth(math.floor(row.sort.label:GetStringWidth() + 28))
+        local mode = ns.Window.View() == "PLAYER" and ns.Window.RecruitSort()
+        local title = mode and L["SORT_" .. mode] or L["PLAYER_SORT_" .. S("playerSort")]
+        row.sort.label:SetWidth(0)
+        row.sort:SetLabel(L.PLAYER_SORT_BUTTON:format(title))
+        if row.sort.label:GetStringWidth() + 28 > width - 100 then row.sort:SetLabel(title) end
+        row.sort:SetWidth(math.min(width - 100, math.floor(row.sort.label:GetStringWidth() + 28)))
+        row.sort.label:SetWidth(row.sort:GetWidth() - 20)
+        row.text:SetWidth(width - row.sort:GetWidth() - 20)
+    else
+        row.text:SetWidth(width - 24)
     end
     return DIVIDER_H
 end
@@ -544,6 +576,8 @@ local function newGroup(parent)
     row.activity = Controls.Text(row, "activity")
     row.activity.sizeKey = "nameSize"   -- the title no larger than a name
     row.leaderName = Controls.Text(row, "name")
+    row.score = Controls.Text(row, "small")
+    row.coverage = Controls.Text(row, "small")
     row.levels = Controls.Text(row, "small")
     row.count = Controls.Text(row, "small")
     row.squares = {}
@@ -556,9 +590,9 @@ local function newGroup(parent)
     return row
 end
 
-local function layoutSquares(row, entry, x)
+local function layoutSquares(row, entry, x, width)
     local slots = Rows.Slots(entry)
-    local SQUARE = math.min(S("groupRoleIconSize"), S("rowHeight") - 2)
+    local SQUARE = math.min(S("groupRoleIconSize"), S("rowHeight") - 2, math.max(10, math.floor((width - x - AGE_W - 36) / MAX_SQUARES) - SQUARE_GAP))
     for i = 1, MAX_SQUARES do
         local sq = row.squares[i]
         sq:SetSize(SQUARE, SQUARE)
@@ -584,7 +618,7 @@ local function layoutSquares(row, entry, x)
     row.more:ClearAllPoints()
     row.more:SetPoint("LEFT", row, "LEFT", x + MAX_SQUARES * (SQUARE + SQUARE_GAP), 0)
     row.more:SetText(extra > 0 and L.MORE_MEMBERS:format(extra) or "")
-    return MAX_SQUARES * (SQUARE + SQUARE_GAP) + 26
+    return MAX_SQUARES * (SQUARE + SQUARE_GAP) + (extra > 0 and 26 or 4)
 end
 
 local function tagText(entry)
@@ -606,39 +640,64 @@ local function layoutGroup(row, entry, width, elapsed)
     local n = type(entry.activityIDs) == "table" and #entry.activityIDs or 0   -- plain: Finder converted the row
     row.activity:ClearAllPoints()
     row.activity:SetPoint("LEFT", row, "LEFT", x, 0)
-    row.activity:SetShown(n > 1)
+    row.activity:SetShown(n > 1 and width >= 530)
     if n > 1 then
         row.activity:SetWidth(MORE_ACT_W)
         row.activity:SetText(L.MORE_MEMBERS:format(n - 1))
     end
-    x = x + MORE_ACT_W + PAD
+    if width >= 530 then x = x + MORE_ACT_W + PAD end
     -- Leader (class colour), the members' levels, how full.
     local facts = Rows.GroupFacts(entry)
     row.leaderName:ClearAllPoints()
     row.leaderName:SetPoint("LEFT", row, "LEFT", x, 0)
-    row.leaderName:SetText((facts.leader or L.UNKNOWN_PLAYER) .. ns.Ratings.Badge(facts.leader))
+    row.leaderName:SetText(facts.leader or L.UNKNOWN_PLAYER)
     if S("classColorNames") and facts.classFile then row.leaderName:SetTextColor(Rows.ClassColor(facts.classFile)) end
-    local nameW = math.min(row.leaderName:GetStringWidth() + 2, LEADER_W)
+    local nameW = width < 380 and math.min(78, width - 225) or LEADER_W
     row.leaderName:SetWidth(nameW)
-    x = x + LEADER_W + PAD
-    row.levels:ClearAllPoints()
-    row.levels:SetPoint("LEFT", row, "LEFT", x, 0)
-    row.levels:SetWidth(LEVELS_W)
-    row.levels:SetText(facts.minLevel and (facts.minLevel == facts.maxLevel and tostring(facts.minLevel)
-        or L.LEVEL_RANGE:format(facts.minLevel, facts.maxLevel)) or "")
-    x = x + LEVELS_W + PAD
+    x = x + nameW + PAD
+    Controls.Restyle(row.score, entry.stars and entry.stars <= ns.Ratings.LOW and Controls.RED or Controls.GOLD)
+    local score = ns.Ratings.Score(entry.stars)
+    row.score:SetText(entry.stars and L.SCORE_MIN:format(score) or score)
+    row.score:ClearAllPoints()
+    row.score:SetPoint("LEFT", row, "LEFT", x, 0)
+    x = x + 62
+    if width >= 600 then
+        local label = ns.Ratings.Coverage(entry)
+        if width >= 810 and entry.ratedName then label = entry.ratedName .. " · " .. label end
+        Controls.Restyle(row.coverage, Controls.DIM)
+        row.coverage:SetText(label)
+        row.coverage:SetWidth(width >= 810 and 188 or 94)
+        row.coverage:ClearAllPoints()
+        row.coverage:SetPoint("LEFT", row, "LEFT", x, 0)
+        x = x + row.coverage:GetWidth() + PAD
+    end
+    row.coverage:SetShown(width >= 600)
+    row.levels:SetShown(width >= 430)
+    if width >= 430 then
+        row.levels:ClearAllPoints()
+        row.levels:SetPoint("LEFT", row, "LEFT", x, 0)
+        row.levels:SetWidth(LEVELS_W)
+        row.levels:SetText(facts.minLevel and (facts.minLevel == facts.maxLevel and tostring(facts.minLevel)
+            or L.LEVEL_RANGE:format(facts.minLevel, facts.maxLevel)) or "")
+        x = x + LEVELS_W + PAD
+    end
     row.count:ClearAllPoints()
     row.count:SetPoint("LEFT", row, "LEFT", x, 0)
     row.count:SetWidth(COUNT_W)
     row.count:SetText(facts.max > 0 and L.MEMBER_COUNT:format(facts.count, facts.max) or tostring(facts.count))
     x = x + COUNT_W + PAD
-    x = x + layoutSquares(row, entry, x)
+    x = x + layoutSquares(row, entry, x, width)
+    local right = width - AGE_W - PAD
     local tag = tagText(entry)
     row.tag:ClearAllPoints()
     row.tag:SetPoint("LEFT", row, "LEFT", x, 0)
     row.tag:SetText(tag)
-    if tag ~= "" then x = x + row.tag:GetStringWidth() + 4 end
+    local tagW = row.tag:GetStringWidth() + 6
+    row.tag:SetShown(tag ~= "" and x + tagW <= right)
+    if row.tag:IsShown() then x = x + tagW end
     local styleW = styleTag(row, entry)
+    if x + styleW > right then row.style:Hide(); styleW = 0 end
+    row.comment:SetShown(right - x - styleW >= 64)
     row.comment:ClearAllPoints()
     row.comment:SetPoint("LEFT", row, "LEFT", x, 0)
     row.comment:SetWidth(math.max(10, width - x - AGE_W - PAD - styleW))
@@ -711,7 +770,28 @@ local function newPlayer(parent)
     row.more = Controls.Text(row, "chip")
     row.comment = Controls.Text(row, "comment")
     row.invite = Controls.Button(row, { text = L.INVITE, width = INVITE_W, size = "row",
-        onClick = function(self) if self.leader then ns.Finder.Invite(self.leader) end end })
+        onClick = function(self, button)
+            if button ~= "RightButton" and self.leader and row.entry then ns.Column.Invite(row.entry) end
+        end })
+    row.whisper = Controls.Button(row, { text = "", size = "row",
+        tip = function() return L.WHISPER_HELP end,
+        onClick = function(owner, button)
+            if not row.entry then return end
+            if button == "RightButton" then
+                ns.Menu.Open(owner, function(root) ns.Menu.AddWhisperTemplates(root, row.entry) end)
+            else
+                Rows.Whisper(row.entry)
+            end
+        end })
+    row.score = Controls.Chip(row, { text = "", onClick = function()
+        if row.entry and row.entry.leader then ns.Ratings.Open(row.entry.leader) end
+    end, tip = function()
+        local entry = row.entry
+        local rating = entry and ns.Ratings.Get(entry.leader)
+        return rating and (entry.leader .. "  " .. ns.Ratings.Stars(rating.stars) .. "\n" .. rating.note .. "\n" .. L.RATING_MENU) or L.RATING_MENU
+    end })
+    row.note = Controls.Text(row, "small")
+    row.zone = Controls.Text(row, "small")
     row.invite:HookScript("OnLeave", function() if not row:IsMouseOver() then Rows.ShowInvite(row, false) end end)
     row.invite:Hide()
     return row
@@ -727,7 +807,7 @@ function Rows.RoleColumn(h, n)
     return size, math.floor(big * 1.8)
 end
 
-local function layoutRoles(row, entry, x, h)
+local function layoutRoles(row, entry, x, h, y)
     local wanted = {}
     for i, key in ipairs(ROLE_ORDER) do
         if type(entry.roles) == "table" and entry.roles[key] == true then wanted[#wanted + 1] = i end
@@ -740,7 +820,7 @@ local function layoutRoles(row, entry, x, h)
         tex:SetTexture(ROLE_TEXTURE[ROLE_OF[ROLE_ORDER[i]]])
         tex:SetSize(size, size)
         tex:ClearAllPoints()
-        tex:SetPoint("LEFT", row, "LEFT", start + (k - 1) * (size + 1), 0)
+        tex:SetPoint("LEFT", row, "LEFT", start + (k - 1) * (size + 1), y or 0)
         tex:Show()
     end
     row.shownRoles = #wanted
@@ -773,7 +853,7 @@ local function layoutChips(row, entry, x, top, bottom, w)
             for j = i, #ids do row.chips[j] = row.chips[j] or newChip(row); row.chips[j]:Hide() end
             break
         end
-        cw = math.min(cw, w)
+        cw = math.min(cw, room)
         chip.text:SetWidth(cw - 6)
         chip:SetSize(cw, 14)
         chip:ClearAllPoints()
@@ -791,10 +871,136 @@ local function layoutChips(row, entry, x, top, bottom, w)
     return used2
 end
 
+-- In recruitment view keep actions in fixed columns. The name, personal
+-- rating and reported location must survive even the narrowest sidebar.
+function Rows.RecruitHeight(width)
+    local narrow = width < 680
+    local h = math.max(S("playerRowHeight"), 2 * math.max(18, S("nameSize") + 3, S("locationSize") + 3) + 6)
+    if narrow then h = h + math.max(28, Controls.ButtonHeight() + 4) end
+    return h, narrow
+end
+
+local function recruitRow(row, entry, width, elapsed)
+    local h, narrow = Rows.RecruitHeight(width)
+    row:SetSize(width, h)
+    local function place(part, x, y, w)
+        part:ClearAllPoints()
+        part:SetPoint("LEFT", row, "LEFT", x, y)
+        if w then part:SetWidth(math.max(1, w)) end
+        part:Show()
+    end
+    local m = entry.members[1] or {}
+    local name = entry.leader
+    local rating = ns.Ratings.Get(name)
+    local area = entry.area
+    if type(area) ~= "string" or area == "" then area = L.UNKNOWN_AREA end
+    local note = rating and rating.note ~= "" and rating.note or nil
+    row.style:Hide()
+    row.more:Hide()
+    for _, c in ipairs(row.chips) do c:Hide() end
+    local left = PAD + EDGE_W
+    local y = narrow and math.floor((Controls.ButtonHeight() + 4) / 2) or 0
+    local x = left + layoutRoles(row, entry, left, S("playerRowHeight"), y)
+    local gap = math.max(10, math.ceil((S("nameSize") + 3) / 2))
+    row.level:SetText(type(m.level) == "number" and tostring(m.level) or "")
+    place(row.level, x, y, LEVEL_W)
+    x = x + LEVEL_W + 4
+    setClassIcon(row.class, m.classFile)
+    row.class:SetSize(14, 14)
+    place(row.class, x, y + gap)
+    local scoreW = 44
+    local nameW = math.min(narrow and 215 or 175, width - x - scoreW - 14)
+    local scoreX = x + nameW
+    place(row.name, x + 18, y + gap, nameW - 20)
+    row.name:SetText(type(name) == "string" and name or L.UNKNOWN_PLAYER)   -- plain: Finder converted this player
+    if S("classColorNames") then row.name:SetTextColor(Rows.ClassColor(m.classFile)) end
+    place(row.score, scoreX, y, scoreW)
+    row.score:SetLabel(ns.Ratings.Score(entry.stars))
+    row.score:SetOff(type(name) ~= "string", L.UNKNOWN_PLAYER)
+    Controls.Color(row.score.label, entry.stars and entry.stars <= ns.Ratings.LOW and Controls.RED or Controls.GOLD)
+    local usable = type(name) == "string" and name ~= "" and not entry.delisted
+    row.invite.leader = usable and name or nil   -- plain: Finder converted this player
+    row.invite:SetLabel(L.INVITE)
+    row.whisper:SetLabel(L.MENU_WHISPER)
+    local right = width - PAD
+    local actionsY = narrow and (-h / 2 + Controls.ButtonHeight() / 2 + 3) or 0
+    for _, b in ipairs({ row.invite, row.whisper }) do
+        b.label:SetWidth(0)
+        local w = math.min(math.ceil(b.label:GetStringWidth() + 16), math.floor((width - 68) / 2))
+        b.label:SetWidth(w - 8)
+        right = right - w
+        place(b, right, actionsY, w)
+        b:SetOff(not usable, entry.delisted and L.DELISTED or L.UNKNOWN_PLAYER)
+        right = right - PAD
+    end
+    local areaX = narrow and x or scoreX + scoreW + 12
+    local areaW = narrow and (scoreX - x - 4) or math.min(196, right - areaX - 4)
+    place(row.pin, areaX, y - gap)
+    place(row.area, areaX + 16, y - gap, areaW - 16)
+    row.area:SetText(entry.areaCached and L.CACHED_AREA:format(area) or area)
+    Controls.Color(row.area, entry.destination and Controls.GREEN or Controls.TEXT)
+    Controls.Restyle(row.zone, entry.destination and Controls.GREEN or Controls.DIM)
+    row.zone:SetText(entry.inDungeon and L.INSIDE or entry.destination and L.ZONE_MATCH:format(ns.Abbrev.For(Activities.Info(entry.destination))) or L.LOCATION)
+    if narrow then
+        row.zone:Hide()
+        if entry.destination then
+            row.area:SetText((entry.inDungeon and (L.INSIDE .. " ·") or L.ZONE_SHORT) .. " " .. area)
+        end
+        place(row.age, PAD, actionsY, AGE_W)
+        Controls.Restyle(row.note, note and Controls.GOLD or Controls.DIM)
+        row.note:SetText(note or (rating and L.NO_NOTE or L.UNRATED))
+        place(row.note, PAD * 2 + AGE_W, actionsY, right - PAD * 2 - AGE_W)
+        row.note:SetShown(right - PAD * 2 - AGE_W >= 38)
+        row.comment:Hide()
+        local extra = scoreX + scoreW + PAD
+        if width - extra > 84 then
+            row.style:SetJustifyH("LEFT")
+            row.style:SetText((entry.target and Activities.Name(entry.target)) or Rows.ActivityText(entry.activityIDs))
+            Controls.Restyle(row.style, Controls.ACCENT)
+            place(row.style, extra, y, width - extra - PAD)
+        end
+    else
+        place(row.zone, areaX, gap, areaW)
+        place(row.age, right - AGE_W, gap, AGE_W)
+        row.zone:SetWidth(math.max(1, math.min(areaW, right - AGE_W - areaX)))
+        Controls.Restyle(row.note, note and Controls.GOLD or Controls.DIM)
+        row.note:SetText(note or (rating and L.NO_NOTE or L.UNRATED))
+        place(row.note, x, -gap, nameW)
+        local extra = areaX + areaW + PAD
+        row.comment:SetText(type(entry.comment) == "string" and entry.comment or "")   -- plain: Finder converted this row
+        place(row.comment, extra, -gap, right - extra)
+        row.comment:SetShown(right - extra >= 70)
+        if right - extra - AGE_W >= 60 then
+            row.style:SetJustifyH("LEFT")
+            row.style:SetText((entry.target and Activities.Name(entry.target)) or Rows.ActivityText(entry.activityIDs))
+            Controls.Restyle(row.style, Controls.ACCENT)
+            place(row.style, extra, gap, right - extra - AGE_W)
+        end
+    end
+    Rows.SetAge(row, entry, elapsed)
+    row.strike:ClearAllPoints()
+    row.strike:SetPoint("LEFT", row, "LEFT", PAD, y)
+    row.strike:SetPoint("RIGHT", row, "RIGHT", -PAD, y)
+    row.strike:SetShown(entry.delisted == true)
+    markers(row, entry)
+    return h
+end
+
 local function layoutPlayer(row, entry, width, elapsed)
     local h = S("playerRowHeight")
     row:SetSize(width, h)
     for _, fs in ipairs({ row.name, row.level, row.area, row.more, row.comment, row.age }) do Controls.Restyle(fs) end
+    row.recruiting = ns.Window.View() == "PLAYER"
+    if row.recruiting then return recruitRow(row, entry, width, elapsed) end
+    row.whisper:Hide()
+    row.score:Hide()
+    row.note:Hide()
+    row.zone:Hide()
+    row.invite:SetOff(false)
+    row.invite.label:SetWidth(0)
+    row.invite:SetWidth(math.max(INVITE_W, row.invite.label:GetStringWidth() + 14))
+    row.style:SetWidth(0)
+    row.style:SetJustifyH("RIGHT")
     local ICON = S("classIconSize")
     row.class:SetSize(ICON, ICON)
     local first = type(entry.members) == "table" and entry.members[1] or {}
@@ -814,12 +1020,13 @@ local function layoutPlayer(row, entry, width, elapsed)
     local nx = x + ICON + 4
     row.name:SetText(type(entry.leader) == "string" and entry.leader .. ns.Ratings.Badge(entry.leader) or L.UNKNOWN_PLAYER)
     local area = type(entry.area) == "string" and entry.area ~= "" and entry.area or L.UNKNOWN_AREA
-    row.area:SetText(area)
+    row.area:SetText(entry.areaCached and L.CACHED_AREA:format(area) or area)
     -- The name / area column is as wide as they need (measured), at least
     -- PLAYER_LEFT_W and at most 45 % of the row; cut only beyond that.
     local need = math.max(row.name:GetStringWidth(), row.area:GetStringWidth()) + ICON + 4 + 4
     local leftW = math.floor(math.max(PLAYER_LEFT_W, math.min(need, (width - x - AGE_W) * 0.45)))
     row.name:ClearAllPoints()
+    leftW = math.min(leftW, width - x - AGE_W - 2 * PAD - 56)
     row.name:SetPoint("TOPLEFT", row, "TOPLEFT", nx, top)
     row.name:SetWidth(leftW - ICON - 4)
     if S("classColorNames") then row.name:SetTextColor(Rows.ClassColor(first.classFile)) end
@@ -830,7 +1037,9 @@ local function layoutPlayer(row, entry, width, elapsed)
     row.area:SetWidth(leftW - ICON - 4)
     -- Chips over the comment.
     local bx = x + leftW
-    local bw = math.max(40, width - bx - AGE_W - 2 * PAD - styleTag(row, entry))
+    local bw = width - bx - AGE_W - 2 * PAD
+    local styleW = styleTag(row, entry)
+    if bw - styleW < 48 then row.style:Hide() else bw = bw - styleW end
     -- The comment after the chips on line 2 while room remains (cut off
     -- with "..."), else only in the tooltip.
     local used2 = layoutChips(row, entry, bx, top, bottom, bw) or 0
@@ -841,7 +1050,7 @@ local function layoutPlayer(row, entry, width, elapsed)
     row.comment:SetText(type(entry.comment) == "string" and entry.comment or "")   -- plain: Finder converted the row
     row.comment:SetShown(roomLeft >= 40)
     row.invite:SetLabel(L.INVITE)    -- every layout pass: the language may have changed
-    row.invite.leader = type(entry.leader) == "string" and entry.leader or nil
+    row.invite.leader = not entry.delisted and not entry.own and type(entry.leader) == "string" and entry.leader or nil
     row.invite:ClearAllPoints()
     row.invite:SetPoint("RIGHT", row, "RIGHT", -PAD - AGE_W, 0)
     Rows.ShowInvite(row, row:IsMouseOver())

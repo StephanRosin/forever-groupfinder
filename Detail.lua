@@ -78,6 +78,11 @@ function Detail.Lines(row, elapsed)
     end
     text(L.DETAIL_LEADER:format(leaderOf(row) or L.UNKNOWN_PLAYER))
     ns.Ratings.AddLines(function(t, color, wrap) text(t, color, "small", wrap) end, leaderOf(row))
+    if row.stars and row.ratedName ~= row.leader then
+        text(L.LOWEST_MEMBER:format(row.ratedName, ns.Ratings.Score(row.stars)), Controls.GOLD, "small", true)
+        local rating = ns.Ratings.Get(row.ratedName)
+        if rating and rating.note ~= "" then text(rating.note, Controls.TEXT, "small", true) end
+    end
     local age = Controls.Age(type(row.age) == "number" and row.age + (elapsed or 0) or nil)   -- plain: Finder converted the row
     if age then text(L.TIP_AGE:format(age), Controls.DIM, "small") end   -- plain: our own value
     if type(row.comment) == "string" and row.comment ~= "" then
@@ -94,7 +99,8 @@ function Detail.Lines(row, elapsed)
             { 0.5, 0.82, 1 }, "small")
     end
     local members = type(row.members) == "table" and row.members or {}   -- plain: Finder converted the row
-    heading(L.DETAIL_MEMBERS:format(#members))
+    heading(L.DETAIL_MEMBERS:format(row.numMembers or #members) .. " · " .. ns.Ratings.Coverage(row))   -- plain: Finder converted this count
+    if #members > 0 then text(L.MEMBER_HINT, Controls.ACCENT, "small", true) end
     for _, slot in ipairs(Rows.Slots(row)) do
         lines[#lines + 1] = slot.free and { kind = "free", role = slot.role } or { kind = "member", member = slot.member, role = slot.role }
     end
@@ -119,7 +125,17 @@ end
 local function memberLine(host, i)
     local m = host.members[i]
     if m then return m end
-    m = CreateFrame("Frame", nil, host.body.child)
+    m = CreateFrame("Button", nil, host.body.child)
+    m:SetScript("OnClick", function(self)
+        if self.player then ns.Ratings.Open(self.player) end
+    end)
+    m:SetScript("OnEnter", function(self)
+        if not self.player then return end
+        local rating = ns.Ratings.Get(self.player)
+        local info = rating and (ns.Ratings.Stars(rating.stars) .. " " .. rating.note) or L.UNRATED
+        Controls.Tooltip(self, self.player .. "\n" .. info .. "\n" .. L.RATE_MEMBER)
+    end)
+    m:SetScript("OnLeave", function() GameTooltip:Hide() end)
     m:SetHeight(MEMBER_H)
     m.slot = Rows.NewSlot(m)
     m.slot:SetSize(ICON + 2, ICON + 2)
@@ -146,6 +162,8 @@ local function layoutMember(m, line, width)
     m:SetWidth(width)
     local lead = ICON + 2 + 4 + ICON + 4
     m.area:ClearAllPoints()
+    m.player = line.member and ns.Ratings.Key(line.member.name)
+    m:EnableMouse(m.player ~= nil)
     if line.kind == "free" then
         m.class:Hide()
         m.name:SetText(line.role and L.DETAIL_FREE:format(L[Rows.ROLE_LABEL[line.role]]) or L.DETAIL_FREE_ANY)   -- plain: our own value
@@ -161,7 +179,7 @@ local function layoutMember(m, line, width)
     m.class:Show()
     m.level:SetText(type(member.level) == "number" and tostring(member.level) or "")
     local levelW = m.level:GetStringWidth()
-    m.name:SetText(type(member.name) == "string" and member.name or L.UNKNOWN_PLAYER)   -- plain: Finder converted the member
+    m.name:SetText(type(member.name) == "string" and member.name .. ns.Ratings.Badge(member.name) or L.UNKNOWN_PLAYER)   -- plain: Finder converted the member
     m.name:SetTextColor(Rows.ClassColor(member.classFile))
     local nameW = math.min(m.name:GetStringWidth() + 2, width - lead - 4 - levelW)
     m.name:SetWidth(math.max(10, nameW))
@@ -234,8 +252,9 @@ end
 local function updateButtons(host)
     local row = current
     local leader = leaderOf(row)
-    host.whisper:SetOff(leader == nil, L.UNKNOWN_PLAYER)
-    host.template:SetOff(leader == nil, L.UNKNOWN_PLAYER)
+    local unavailable = leader == nil or row.delisted or row.own
+    host.whisper:SetOff(unavailable, row.delisted and L.DELISTED or L.UNKNOWN_PLAYER)
+    host.template:SetOff(unavailable, row.delisted and L.DELISTED or L.UNKNOWN_PLAYER)
     host.ignore:SetOff(leader == nil, L.UNKNOWN_PLAYER)
     host.seen:SetOn(row.seen == true)
     for _, b in ipairs(host.buttons) do b:SetLabel(L[b.labelKey]) end
@@ -370,10 +389,7 @@ local function seen()
 end
 
 function Detail.Whisper()
-    local leader = current and leaderOf(current)
-    if not leader then return end
-    ns.Finder.Whisper(leader)
-    ns.Window.Whispered(current.key)
+    if current then Rows.Whisper(current) end
 end
 
 function Detail.MarkSeen()
@@ -407,6 +423,8 @@ local function create()
     -- The window's header look: shine, line, title, a close button.
     local h = ns.Header.Create(p)
     h.close = ns.Header.CloseButton(h, function() return L.TIP_CLOSE end, function() Detail.Close() end)
+    h.more = ns.Header.Button(h, "ChevronDown", function() return L.MORE_ACTIONS end,
+        function(self) if current then ns.Menu.OpenRowMenu(self, current) end end)
     buildContent(p, h)
     p:SetScript("OnHide", function()
         if ns.Layouts.EmbedsDetail() then return end
@@ -435,7 +453,11 @@ function Detail.CreateEmbedded(parent)
     h.note:SetPoint("RIGHT", h.close, "LEFT", -4, 0)
     h.title = Controls.Text(h, "activity")
     h.title:SetPoint("LEFT", h, "LEFT", 0, 0)
-    h.title:SetPoint("RIGHT", h.note, "LEFT", -4, 0)
+    h.more = Controls.Button(h, { text = "…", width = 26, height = 18,
+        tip = function() return L.MORE_ACTIONS end,
+        onClick = function(self) if current then ns.Menu.OpenRowMenu(self, current) end end })
+    h.more:SetPoint("RIGHT", h.note, "LEFT", -4, 0)
+    h.title:SetPoint("RIGHT", h.more, "LEFT", -4, 0)
     buildContent(e, h)
     e.body:ClearAllPoints()
     e.body:SetPoint("TOPLEFT", h, "BOTTOMLEFT", 0, -GAP)
@@ -501,18 +523,26 @@ function Detail.Toggle(row)
 end
 
 -- A new result set: the same group's new row, or the old one as delisted.
-function Detail.OnResults()
+function Detail.OnResults(results)
     local id = Detail.OpenID()
     if id == nil then return end   -- plain: our own value
     local built = ns.Window.Built()
     for _, list in ipairs({ built.groups, built.players }) do
         for _, row in ipairs(list) do
             if row.id == id then
+                if row.kind ~= "GROUP" or (current.partyGUID and row.partyGUID and current.partyGUID ~= row.partyGUID) then
+                    Detail.Close()
+                    return
+                end
                 current = row
                 Detail.Refresh()
                 return
             end
         end
+    end
+    -- A local filter removing the row says nothing about its server status.
+    for _, result in ipairs(results or {}) do
+        if result.id == id then Detail.Close(); return end
     end
     current.delisted = true
     Detail.Refresh()

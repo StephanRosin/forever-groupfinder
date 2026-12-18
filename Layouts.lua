@@ -127,6 +127,23 @@ end
 function Layouts.Create(f)
     f.activity = Controls.Button(f, { text = "", icon = "ChevronDown",
         onClick = function() Layouts.TogglePopup(f) end, tip = function() return L.TIP_ACTIVITY_BUTTON end })
+    local tips = { ALL = "TIP_VIEW_ALL", GROUP = "TIP_VIEW_GROUP", PLAYER = "TIP_VIEW_PLAYER" }
+    f.views = {}
+    for _, key in ipairs({ "ALL", "GROUP", "PLAYER" }) do
+        f.views[key] = Controls.Chip(f, { onClick = function() ns.Window.SetView(key) end,
+            tip = function() return L[tips[key]] end })
+    end
+    f.safe = Controls.CheckLabel(f, { onClick = function()
+        Settings.Set("hideLowRatings", not S("hideLowRatings"))
+    end, tip = function() return L.TIP_LOW end })
+    f.fold = Controls.Chip(f, { onClick = function()
+        f.foldListing = not f.folded
+        ns.Window.Arrange()
+        ns.Window.RenderList()
+    end, tip = function() return L.TIP_LISTING_TOGGLE end })
+    f.summary = Controls.Text(f, "small")
+    f.summary:SetWordWrap(true)
+    f.summary:SetMaxLines(2)
     local popup = CreateFrame("Frame", POPUP_NAME, f)
     popup:SetFrameStrata("DIALOG")
     popup:EnableMouse(true)
@@ -179,6 +196,62 @@ function Layouts.ColumnShown()
     return Layouts.Current() == "DETAILS" and ns.Detail.Row() ~= nil
 end
 
+-- Search modes and personal rating filter stay visible with the form folded.
+local function toolbar(f, x, y, width, folded)
+    local W = ns.Window
+    local controls = {}
+    if Layouts.EmbedsDetail() then controls[1] = f.activity end
+    for _, key in ipairs({ "ALL", "GROUP", "PLAYER" }) do
+        local button = f.views[key]
+        button:SetLabel(L["VIEW_" .. key])
+        button:SetOn(key == W.View())
+        button:Fit()
+        controls[#controls + 1] = button
+    end
+    local count = W.LowCount()
+    f.safe:SetLabel(L.HIDE_LOW .. (count > 0 and (" (" .. count .. ")") or ""))
+    f.safe:SetChecked(S("hideLowRatings"))
+    f.safe:Fit()
+    controls[#controls + 1] = f.safe
+    local create = folded and W.View() == "PLAYER" and f.listing.pill.kind == "NONE"
+    f.fold:SetLabel((folded and "+ " or "– ") .. (create and L.CREATE_LISTING or L.MY_LISTING))
+    f.fold:SetOn(not folded)
+    f.fold:Fit()
+    controls[#controls + 1] = f.fold
+    local offset, lineH = 0, math.max(Controls.ButtonHeight(), Controls.ChipHeight())
+    for _, item in ipairs(controls) do
+        local w = item:GetWidth()
+        if offset > 0 and offset + w > width then y, offset = y + lineH + 3, 0 end
+        local left = item == f.fold and width - w or offset
+        at(item, f, x + left, y + math.floor((lineH - item:GetHeight()) / 2))
+        offset = offset + w + (item == f.views.PLAYER and 12 or 5)
+    end
+    f.folded = folded
+    return y + lineH + GAP
+end
+
+function Layouts.UpdateSummary(f)
+    if not f.folded then f.summary:Hide(); return end
+    local p = f.listing
+    local fields = {}
+    if ns.ListingPanel.Warning() then fields[#fields+1] = L.EXPIRY_WARNING end
+    if p.pill.kind ~= "NONE" then fields[#fields+1] = p.status:GetText() end
+    local target = ns.Window.CheckedList()
+    if #target > 0 then fields[#fields+1] = ns.Rows.ActivityText(target)
+    elseif ns.Window.View() == "PLAYER" then fields[#fields+1] = L.PICK_TARGET end
+    if ns.Window.View() == "GROUP" then fields[#fields+1] = L.GROUP_RATING_KEY end
+    local missing = ns.ListingPanel.LeaderText()
+    local text = table.concat(fields, "   ·   ")
+    if missing then
+        local sep = #fields == 0 and "" or "   ·   "
+        if #fields > 0 and f.listWidth and f.listWidth < 450 then sep = "\n" end
+        text = text .. sep .. missing
+    end
+    f.summary:SetText(text)
+    Controls.Restyle(f.summary, Controls.GOLD)
+    f.summary:SetShown(text ~= "")
+end
+
 -- Places every part for the window's size; f.listWidth is the list's
 -- inner width (rows are laid out for it).
 function Layouts.Arrange(f, width, height, top)
@@ -208,23 +281,40 @@ function Layouts.Arrange(f, width, height, top)
         f.detail:Hide()
     end
     local inner = areaW - 2 * PAD
+    f.listWidth = inner
     ns.ThemeArt.Watermark(f, x0, areaW)   -- a theme's filigree low under the list
     local y = top + PAD
     if mode == "SIDEBAR" then
         f.activity:Hide()
     else
-        at(f.activity, f, x0 + PAD, y)
         updateButton(f)
         placeSideInPopup(f, height)
-        y = y + Controls.ButtonHeight() + GAP
     end
     local listingH = ns.ListingPanel.Layout(inner)
-    at(f.listing, f, x0 + PAD, y, inner, listingH)
-    y = y + listingH + GAP
+    local leaderH = ns.Column.Layout(inner)
+    f.filters:SetWidth(inner)
+    local filterH = ns.Window.LayoutFilters()
+    local rowH = ns.Window.View() == "PLAYER" and ns.Rows.RecruitHeight(inner) or math.max(S("rowHeight"), S("playerRowHeight"))
+    local reserve = 18 + 3 * rowH
+    local fold = f.foldListing
+    if fold == nil then
+        fold = height < y + Controls.ButtonHeight() + listingH + leaderH + filterH + reserve + 6 * GAP
+    end
+    if f.foldListing == nil and ns.ListingPanel.Warning() then fold = false end
+    y = toolbar(f, x0 + PAD, y, inner, fold)
+    Layouts.UpdateSummary(f)
+    if fold then
+        f.listing:Hide()
+        if f.summary:IsShown() then
+            at(f.summary, f, x0 + PAD, y, inner)
+            y = y + math.max(16, f.summary:GetStringHeight() + 3) + GAP
+        end
+    else
+        at(f.listing, f, x0 + PAD, y, inner, listingH)
+        y = y + listingH + GAP
+    end
     hline(f.rule, f, x0, y, areaW)
     y = y + GAP
-    -- Leading a group: the solo players who fit, one line above the filters.
-    local leaderH = ns.Column.Layout(inner)
     if leaderH > 0 then
         at(f.column, f, x0 + PAD, y, inner, leaderH)
         y = y + leaderH + GAP
@@ -232,10 +322,25 @@ function Layouts.Arrange(f, width, height, top)
         f.column:Hide()
     end
     at(f.filters, f, x0 + PAD, y, inner)
-    y = y + ns.Window.LayoutFilters() + GAP
+    y = y + filterH + GAP
+    -- Preserve the preferred height. Grow only while a wrapped form or
+    -- larger controls would otherwise squeeze the results out of the window.
+    local actual = math.max(height, y + PAD + reserve)
+    if f:GetHeight() ~= actual then
+        f:SetHeight(actual)
+        ns.Window.ApplyLook(f, width, actual)
+    end
+    if actual ~= height then
+        if mode == "SIDEBAR" then
+            ns.Side.SetSize(S("sideWidth"), actual - top)
+            ns.Detail.Layout(actual)
+        elseif Layouts.ColumnShown() then
+            placeColumn(f, width, actual, top)
+        end
+    end
+    height = actual
     f.list:ClearAllPoints()
     f.list:SetPoint("TOPLEFT", f, "TOPLEFT", x0 + PAD, -y)
     f.list:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -(width - x0 - areaW + PAD), PAD)
     f.list.viewHeight = math.max(0, height - y - PAD)
-    f.listWidth = inner
 end

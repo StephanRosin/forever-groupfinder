@@ -21,14 +21,14 @@ local fitting = {}   -- the players shown
 -- missing = { TANK = n, HEALER = n, DAMAGER = n } or nil. Pure.
 function Column.Fitting(players, missing)
     local out = {}
-    if not missing then return out end
+    if not missing or missing.open == 0 or (missing.unknown or 0) > 0 then return out end
     for _, row in ipairs(players or {}) do
         local roles = type(row.roles) == "table" and row.roles or {}   -- plain: Finder converted the row
         local fits = false
         for _, role in ipairs(Rows.ROLES) do
             if (missing[role] or 0) > 0 and roles[ROLE_KEY[role]] == true then fits = true end
         end
-        if fits and type(row.leader) == "string" and not row.delisted then out[#out + 1] = row end
+        if fits and not row.own and type(row.leader) == "string" and not row.delisted then out[#out + 1] = row end
     end
     return out
 end
@@ -37,15 +37,16 @@ function Column.Frame() return c end
 function Column.Players() return fitting end
 
 function Column.Invite(row)
-    if type(row.leader) == "string" then ns.Finder.Invite(row.leader) end   -- plain: Finder converted the row
+    if row.delisted or row.own then return end
+    if ns.Finder.CanContact(row.id, row.partyGUID, row.leader) then ns.Finder.Invite(row.leader) end
 end
 
 -- Chips ------------------------------------------------------------------------------------------
 
-local function wantedRole(row)
+local function wantedRole(row, missing)
     local wanted = type(row.roles) == "table" and row.roles or {}   -- plain: Finder converted the row
     for _, role in ipairs(Rows.ROLES) do
-        if wanted[ROLE_KEY[role]] == true then return role end
+        if (missing[role] or 0) > 0 and wanted[ROLE_KEY[role]] == true then return role end
     end
 end
 
@@ -53,8 +54,17 @@ local function chip(i)
     local b = c.chips[i]
     if b then return b end
     b = Controls.Button(c, { text = "", size = "chip",
-        onClick = function(self) if self.row then Column.Invite(self.row) end end,
-        tip = function(self) return self.row and L.TIP_COLUMN_INVITE:format(self.row.leader) or nil end })
+        onClick = function(self, mouse)
+            if not self.row then return end
+            if mouse == "RightButton" then ns.Menu.OpenRowMenu(self, self.row) else Column.Invite(self.row) end
+        end,
+        tip = function(self)
+            local row = self.row
+            if not row then return end
+            local rating = ns.Ratings.Get(row.leader)
+            return L.TIP_COLUMN_INVITE:format(row.leader) .. "\n" .. (row.areaCached and row.area and L.CACHED_AREA:format(row.area) or row.area or L.UNKNOWN_AREA)
+                .. (rating and ("\n" .. ns.Ratings.Stars(rating.stars) .. " " .. rating.note) or "")
+        end })
     b.role = b:CreateTexture(nil, "ARTWORK")
     b.role:SetSize(ICON, ICON)
     b.role:SetPoint("LEFT", 3, 0)
@@ -70,7 +80,7 @@ function Column.Layout(width)
     local missing = ns.ListingPanel.LeaderMissing()
     fitting = Column.Fitting(ns.Window.Built().players, missing)
     for _, b in ipairs(c.chips) do b:Hide() end
-    if not missing or #fitting == 0 then
+    if not missing or #fitting == 0 or ns.Window.View() == "PLAYER" then
         c:Hide()
         return 0
     end
@@ -80,8 +90,8 @@ function Column.Layout(width)
     for i, row in ipairs(fitting) do
         local b = chip(i)
         b.row = row
-        b.role:SetTexture(Rows.RoleTexture(wantedRole(row)))
-        b:SetLabel(row.leader)
+        b.role:SetTexture(Rows.RoleTexture(wantedRole(row, missing)))
+        b:SetLabel(row.leader .. ns.Ratings.Badge(row.leader))
         local member = type(row.members) == "table" and row.members[1] or {}   -- plain: Finder converted the row
         b.label:SetTextColor(Rows.ClassColor(member.classFile))
         local w = math.floor(ICON + 9 + b.label:GetStringWidth() + 0.5)

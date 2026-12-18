@@ -68,7 +68,7 @@ local function buildRow(r, myRoles)
     local leader = r.leaderName
     if player and type(leader) ~= "string" then leader = first.name end
     local key = Memory.Key(r)
-    return {
+    local row = {
         id = r.id, kind = player and "PLAYER" or "GROUP",
         activityIDs = r.activityIDs, leader = leader, comment = r.comment, age = r.age,
         members = members, counts = counts,
@@ -76,13 +76,16 @@ local function buildRow(r, myRoles)
         noRoom = not player and noRoomFor(counts, myRoles),
         friend = r.friends, guild = r.guild,
         seen = Memory.IsSeen(key),
-        area = player and first.area or nil,
+        area = player and first.area or nil, areaCached = r.areaCached, partyGUID = r.partyGUID,
+        own = r.hasSelf, numMembers = r.numMembers,
         roles = player and first.lfgRoles or nil,
         delisted = r.isDelisted, reportPartyGUID = r.reportPartyGUID,
         voice = r.voiceMode, newPlayerFriendly = r.newPlayerFriendly,
         playstyle = ns.Playstyle.Valid(r.generalPlaystyle) and r.generalPlaystyle or nil,   -- plain: Finder converted the row
         key = key,
     }
+    row.stars, row.ratedName, row.ratedCount = ns.Ratings.Lowest(row)
+    return row
 end
 
 -- A class from the set already in the row: any member of a group, the
@@ -220,7 +223,7 @@ end
 function Results.Build(results, ctx)
     local filters = ctx.filters or {}
     local text = type(filters.text) == "string" and filters.text ~= "" and filters.text:lower() or nil
-    local out = { groups = {}, players = {} }
+    local out = { groups = {}, players = {}, lowGroups = 0, lowPlayers = 0 }
     -- ctx.myRoles: my selected roles; ns.Roles.List() by default.
     local myRoles = ctx.myRoles or ns.Roles.List()
     for _, r in ipairs(results or {}) do
@@ -237,13 +240,33 @@ function Results.Build(results, ctx)
         if keep and type(filters.playstyles) == "table" and next(filters.playstyles) ~= nil
             and not (row.playstyle and filters.playstyles[row.playstyle]) then keep = false end   -- plain: our own value
         if keep and text and not matchesText(row, text) then keep = false end
+        if ctx.recruiting and row.kind == "PLAYER" and (row.own or row.delisted) then keep = false end
+        if keep and row.kind == "PLAYER" and ctx.roleFilter and not (row.roles and row.roles[ctx.roleFilter]) then keep = false end
+        if keep and row.stars and row.stars <= ns.Ratings.LOW then
+            local key = row.kind == "GROUP" and "lowGroups" or "lowPlayers"
+            out[key] = out[key] + 1
+            keep = not filters.hideLowRatings
+        end
         if keep then
+            if ctx.destination then
+                row.destination, row.inDungeon, row.target = ctx.destination(row)
+            end
             local list = row.kind == "PLAYER" and out.players or out.groups
             list[#list + 1] = row
         end
     end
     local sort = sorter(ns.Settings.Get("sortFriendsFirst"))
     table.sort(out.groups, sort)
-    table.sort(out.players, Results.PlayerSorter(ns.Settings.Get("playerSort"), ns.Settings.Get("sortFriendsFirst")))
+    local normal = Results.PlayerSorter(ns.Settings.Get("playerSort"), ns.Settings.Get("sortFriendsFirst"))
+    table.sort(out.players, function(a, b)
+        if ctx.recruitSort == "ZONE" and (a.destination ~= nil) ~= (b.destination ~= nil) then
+            return a.destination ~= nil
+        end
+        if ctx.recruitSort and (a.stars or 0) ~= (b.stars or 0) then
+            -- Unknown is neutral, ahead of a known poor rating.
+            return (a.stars or 2.5) > (b.stars or 2.5)
+        end
+        return normal(a, b)
+    end)
     return out
 end

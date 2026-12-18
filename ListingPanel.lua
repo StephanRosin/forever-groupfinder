@@ -60,6 +60,9 @@ end
 function Panel.LeaderText()
     local missing = Panel.LeaderMissing()
     if not missing then return nil end
+    if missing.open == 0 then return L.LEADER_COMPLETE end
+    if missing.unknown > 0 then return L.UNASSIGNED:format(missing.open, missing.unknown) end
+    if missing.TANK + missing.HEALER + missing.DAMAGER > missing.open then return L.OPEN_SPOTS:format(missing.open) end
     local parts = {}
     for _, role in ipairs({ "TANK", "HEALER", "DAMAGER" }) do
         local n = missing[role]
@@ -93,7 +96,7 @@ function Panel.Changed()
     local state = Listing.State()
     if not state.active then return false end
     local ids = ns.Window.CheckedList()
-    if #ids > 0 and not sameActivities(ids, state.activityIDs) then return true end
+    if not sameActivities(ids, state.activityIDs) then return true end
     if solo() and type(Listing.roles) == "table" and not ns.Roles.Same(Panel.Roles(), Listing.roles) then return true end
     if ns.Playstyle.Required() then
         local entry = ns.Finder.ActiveEntry()
@@ -128,7 +131,7 @@ end
 function Panel.Post()
     local ids = ns.Window.CheckedList()
     local ok = Listing.Post(ids, solo() and Panel.Roles() or nil, playstyle())
-    if ok then warning = false end
+    if ok then warning = false else ns.Print(L.POST_FAILED) end
     ns.Window.ListingChanged()
     return ok
 end
@@ -137,7 +140,7 @@ function Panel.Extend()
     local state = Listing.State()
     if not state.active then return false end
     local ok = Listing.Post(state.activityIDs, Listing.roles, playstyle())
-    if ok then warning = false end
+    if ok then warning = false else ns.Print(L.POST_FAILED) end
     ns.Window.ListingChanged()
     return ok
 end
@@ -234,11 +237,15 @@ function Panel.Refresh()
     p.post.mode = mode
     p.post:SetLabel(L[mode])
     local needStyle = mode ~= "REMOVE" and ns.Playstyle.Required() and not ns.Playstyle.Selected()
-    if mode == "POST" and #ids == 0 then
+    p.remove:SetShown(mode == "UPDATE")
+    p.remove:SetLabel(L.REMOVE)
+    if mode ~= "REMOVE" and #ids == 0 then
         p.post:SetOff(true, L.TIP_POST_NEEDS_ACTIVITY)
     else
         p.post:SetOff(needStyle, ns.Playstyle.RequiredText())
     end
+    if mode ~= "REMOVE" and #ids == 0 then p.post:SetLabel(L.NEED_ACTIVITY)
+    elseif needStyle then p.post:SetLabel(L.NEED_STYLE) end
     p.post.tip = L["TIP_" .. mode]
     local chosen = ns.Playstyle.Selected()
     for v, b in pairs(p.styles) do
@@ -320,6 +327,13 @@ function Panel.Layout(width)
         px = 0
     end
     p.post:SetPoint("LEFT", p, "TOPLEFT", vx + px, -y - h / 2)
+    if p.remove:IsShown() then
+        local rw = p.remove:Fit()
+        px = px + p.post:GetWidth() + GAP
+        if px + rw > vw then y = y + h + GAP; px = 0 end
+        p.remove:ClearAllPoints()
+        p.remove:SetPoint("LEFT", p, "TOPLEFT", vx + px, -y - h / 2)
+    end
     y = y + h + GAP
     -- Roles: the icons my class can play, then the check box (next line when
     -- it does not fit).
@@ -339,7 +353,10 @@ function Panel.Layout(width)
     end
     local roomW = p.roomOnly:Fit()
     p.roomOnly:ClearAllPoints()
-    if rx + 8 + roomW > vw then
+    p.roomOnly:SetShown(ns.Window.View() == "ALL")
+    if not p.roomOnly:IsShown() then
+        y = y + roleSize + GAP
+    elseif rx + 8 + roomW > vw then
         y = y + roleSize + GAP
         p.roomOnly:SetPoint("TOPLEFT", p, "TOPLEFT", vx, -y)
         y = y + ch + GAP
@@ -373,9 +390,11 @@ function Panel.Layout(width)
     for i, id in ipairs(ids) do
         local c = chip(i)
         c.activityID = id
+        c.label:SetWidth(0)
         c:SetLabel(ns.Abbrev.Chip(id))
         local w = math.min(c:Fit(), vw)
         c:SetWidth(w)
+        c.label:SetWidth(math.max(10, w - 8))
         if cx > 0 and cx + w > vw then cx, lines = 0, lines + 1 end
         c:ClearAllPoints()
         c:SetPoint("TOPLEFT", p, "TOPLEFT", vx + cx, -y - lines * (ch + 2))
@@ -463,6 +482,7 @@ function Panel.Create(parent)
     p.status:SetPoint("CENTER")
     p.post = Controls.Button(p, { text = "", primary = true,
         onClick = function(_, mouse) Panel.Action(mouse) end })
+    p.remove = Controls.Chip(p, { onClick = Panel.Remove, tip = function() return L.TIP_REMOVE end })
     p.roles = {}
     for _, k in ipairs(ROLE_KEYS) do p.roles[k] = roleToggle(k) end
     p.styles = {}

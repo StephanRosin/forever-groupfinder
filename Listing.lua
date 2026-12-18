@@ -171,7 +171,7 @@ function Listing.Missing(activityID)
         if have[role] then have[role] = have[role] + 1 end
     end
     local want = WANTED[max]
-    local missing = {}
+    local missing = { open = math.max(0, max - #units), unknown = #units - have.TANK - have.HEALER - have.DAMAGER }
     if want then
         for role, n in pairs(want) do missing[role] = math.max(0, n - have[role]) end
     else

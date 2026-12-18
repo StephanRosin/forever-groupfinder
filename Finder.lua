@@ -150,8 +150,14 @@ end
 -- Fills what this read is missing from the last read, then remembers it.
 -- Every value here was converted (plain) before.
 rememberSolo = function(r)
-    if r.numMembers ~= 1 then return end   -- plain: converted above
+    if r.numMembers ~= 1 then known[r.id] = nil; return end   -- plain: converted above
     local last = known[r.id]
+    if last and ((r.partyGUID and r.partyGUID ~= last.partyGUID)
+        or (r.leaderName and r.leaderName ~= last.leaderName)) then   -- plain: converted above
+        known[r.id], last = nil, nil
+    end
+    r.areaCached = last and type(last.member.area) == "string" and last.member.area ~= ""
+        and not (r.members[1] and r.members[1].area) or false
     if last then
         if type(r.leaderName) ~= "string" then r.leaderName = last.leaderName end   -- plain: converted above
         local m = r.members[1]
@@ -165,7 +171,7 @@ rememberSolo = function(r)
     end
     local m = r.members[1]
     if m and type(m.name) == "string" then   -- plain: converted above
-        known[r.id] = { leaderName = type(r.leaderName) == "string" and r.leaderName or m.name, member = copyMember(m) }   -- plain: converted above
+        known[r.id] = { partyGUID = r.partyGUID, leaderName = type(r.leaderName) == "string" and r.leaderName or m.name, member = copyMember(m) }   -- plain: converted above
     end
 end
 
@@ -179,7 +185,7 @@ local function liveResult(id)
         return v or 0
     end
     local r = {
-        id = id,
+        id = id, partyGUID = plain(info.partyGUID), hasSelf = plain(info.hasSelf),
         activityIDs = plainList(info.activityIDs),
         leaderName = plain(info.leaderName),
         comment = plain(info.comment),
@@ -238,8 +244,8 @@ local function liveResult(id)
     if r.numMembers == 1 and first and type(r.leaderName) ~= "string" then r.leaderName = first.name end
     -- Like Blizzard's browse menu, exclude our own and delisted entries.
     -- Never identify a report target from the solo cache.
-    if plain(info.hasSelf) == false and r.isDelisted == false and type(r.leaderName) == "string" then
-        r.reportPartyGUID = plain(info.partyGUID)
+    if r.hasSelf == false and r.isDelisted == false and type(r.leaderName) == "string" then
+        r.reportPartyGUID = r.partyGUID
     end
     return r
 end
@@ -387,6 +393,18 @@ function Finder.ReportListing(id, partyGUID, leader)
     -- The shared dialog is available even when Blizzard's finder hasn't loaded.
     local report = ReportInfo:CreateGroupFinderPostingReportInfo(Enum.ReportType.GroupFinderPosting, id)
     ReportFrame:InitiateReport(report, leader)
+end
+
+-- Menu callbacks can outlive a listing. Check the original recipient,
+-- even when the row widget has already been reused for someone else.
+function Finder.CanContact(id, partyGUID, leader)
+    local r = id and Finder.Result(id)   -- plain: id captured from our row
+    if not r or r.isDelisted or r.hasSelf or type(leader) ~= "string"   -- plain: Finder.Result converted these fields
+        or (partyGUID and partyGUID ~= r.partyGUID) or leader ~= r.leaderName then   -- plain: converted identity
+        ns.Print(ns.L.CONTACT_GONE)
+        return false
+    end
+    return true
 end
 
 function Finder.Invite(name)

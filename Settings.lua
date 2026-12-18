@@ -48,6 +48,7 @@ Settings.DEFAULTS = {
     filterMyRole = true,    -- "Only room for me": groups without room for my roles are hidden
     filterLevelFits = false,
     hideSeen = false,
+    hideLowRatings = false, -- personal 1–2 star ratings, including group members
     hideClassTaken = false, -- hide groups with my class, players of a class my party has
     whisperMarksSeen = false,
     languages = {},         -- empty: all languages

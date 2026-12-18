@@ -84,7 +84,7 @@ for _, line in ipairs(tocLines()) do
 end
 check("Interface", toc.Interface, "16001")
 check("Title", toc.Title, "Forever Group Finder")
-check("Version", toc.Version, "1.11.0")
+check("Version", toc.Version, "1.12.0")
 check("saved variables (account)", toc.SavedVariables, "ForeverGroupFinderProfiles")
 check("saved variables (character)", toc.SavedVariablesPerCharacter, "ForeverGroupFinderChar")
 check("compartment click", toc.AddonCompartmentFunc, "ForeverGroupFinder_OnAddonCompartmentClick")
@@ -116,7 +116,7 @@ local EXPECTED = {
     scale = 104, locked = false, sideWidth = 190,
     layout = "DETAILS", detailsWidth = 994, detailsHeight = 574,
     minInterval = 1, levelRangeOnly = true, category = 2, sortFriendsFirst = true, playerSort = "ROLE",
-    filterMyRole = true, filterLevelFits = false, hideSeen = false, hideClassTaken = false, whisperMarksSeen = false,
+    filterMyRole = true, filterLevelFits = false, hideSeen = false, hideLowRatings = false, hideClassTaken = false, whisperMarksSeen = false,
     markOpenSlot = true, showPlayers = true, rowHeight = 26, playerRowHeight = 35,
     memoryMinutes = 30,
     expiryWarnMinutes = 5,
@@ -1477,6 +1477,8 @@ IsInRaid = function() return raid end
 UnitGroupRolesAssigned = function(u) return assigned[u] or "NONE" end
 local function missing(id) local m = Li.Missing(id); return m.TANK .. "/" .. m.HEALER .. "/" .. m.DAMAGER end
 check("5-man, only me", missing(11), "1/1/3")
+check("unassigned player occupies a seat", Li.Missing(11).open, 4)
+check("one role unknown", Li.Missing(11).unknown, 1)
 members, assigned = 3, { player = "TANK", party1 = "HEALER", party2 = "DAMAGER" }
 check("5-man with tank, healer, dps", missing(11), "0/0/2")
 members, assigned = 1, {}
@@ -2031,7 +2033,7 @@ local function detailTexts()
     return table.concat(t, "|")
 end
 check("detail lines", detailTexts(), "Level 18-23|Leader: Grimnar|Listed 1 min ago|Comment|c1"
-    .. "|Members (2)|F:TANK|F:HEALER|M:Grimnar:DAMAGER|M:Ilvea:DAMAGER")
+    .. "|Members (2) · 0/2 rated|Click a name to rate|F:TANK|F:HEALER|M:Grimnar:DAMAGER|M:Ilvea:DAMAGER")
 check("single activity: the name only in the title", D.Frame().header.title:GetText() == "The Deadmines"
     and not detailTexts():find("The Deadmines", 1, true), true)
 check("several activities: title first +n, body lists all", (function()
@@ -2398,7 +2400,7 @@ local lp = LP.Frame()
 check("post label", lp.post.label:GetText(), "Post")
 check("status not listed", lp.status:GetText(), "Not listed")
 local pillX = { NONE = lp.post._points.LEFT[3] }
-check("no separate remove button", lp.remove, nil)
+check("remove hidden for a new listing", lp.remove:IsShown(), false)
 check("roles shown", lp.roles.tank:IsShown(), true)
 check("my role preselected", LP.Roles().tank, true)
 -- The block is a table: dim labels right-aligned in a column, the values beside them.
@@ -2467,8 +2469,8 @@ lfg.active.duration = 1800
 M.Fire("LFG_LIST_ACTIVE_ENTRY_UPDATE")
 check("listed and unchanged: Remove", lp.post.label:GetText(), "Remove")
 click(lp.roles.healer)
-check("roles changed: Update", lp.post.label:GetText(), "Update")
-check("pill: changed, gold", lp.pill.kind == "CHANGED" and lp.status:GetText(), "Changed – click Update")
+check("roles changed: Update", lp.post.label:GetText(), "Update listing")
+check("pill: changed, gold", lp.pill.kind == "CHANGED" and lp.status:GetText(), "Unsaved changes")
 pillX.CHANGED = lp.post._points.LEFT[3]
 local upd = #lfg.updates
 click(lp.post)
@@ -2477,7 +2479,7 @@ check("updated roles", lfg.roles.healer, false)
 check("unchanged again: Remove", lp.post.label:GetText(), "Remove")
 W.SetChecked(24, true)
 W.ListingChanged()
-check("activities changed: Update", lp.post.label:GetText(), "Update")
+check("activities changed: Update", lp.post.label:GetText(), "Update listing")
 W.SetChecked(24, false)
 W.ListingChanged()
 check("status listed", lp.status:GetText(), "Listed · 30 min")
@@ -2485,7 +2487,7 @@ check("pill green when listed", lp.pill.kind == "LISTED" and lp.status._textColo
 pillX.LISTED = lp.post._points.LEFT[3]
 check("main button at the same x: not listed, changed, listed", pillX.NONE == pillX.CHANGED and pillX.CHANGED == pillX.LISTED
     and pillX.NONE ~= nil, true)
-check("pill width fits the widest text", lp.pill:GetWidth() >= #"Changed – click Update" * 6, true)
+check("pill width fits the widest text", lp.pill:GetWidth() >= #"Unsaved changes" * 6, true)
 -- Expiry warning with Extend.
 M.state.time = M.state.time + 1600
 f:GetScript("OnUpdate")(f, 1)
@@ -2736,12 +2738,13 @@ Settings.Set("nameSize", nil)
 Settings.Set("locationSize", nil)
 check("back to the defaults: still the same", snapshot(), before)
 M.Fire("LFG_LIST_SEARCH_RESULT_UPDATED", 41)
-check("a result update keeps the known name", snapshot(), before)
+check("an update marks the cached location", soloRow().area:GetText(), "Last seen · Duskwood")
+check("a result update keeps the known name", soloRow().name:GetText(), "Lonely")
 lfg.results[41].comment = "still lf group"
 M.Fire("LFG_LIST_SEARCH_RESULT_UPDATED", 41)
 Settings.Set("nameSize", 15)
 check("a refresh after an update shows the update", soloRow().comment:GetText(), "still lf group")
-check("and still the name", snapshot(), before)
+check("and still the name", soloRow().name:GetText(), "Lonely")
 Settings.Set("nameSize", nil)
 lfg.results[41] = nil
 M.Fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
@@ -3373,7 +3376,7 @@ end)(), "Healy")
 check("Fitting: none when not leading", #Column.Fitting(W.Built().players, nil), 0)
 local chip1 = f.column.chips[1]
 check("leader line: a chip per player", chip1:IsShown() and chip1.label:GetText() == chip1.row.leader, true)
-check("leader line: role icon", chip1.role._texture, "Interface\\AddOns\\ForeverGroupFinder\\Media\\IconRoleTank.tga")
+check("leader line: missing role icon", chip1.role._texture, "Interface\\AddOns\\ForeverGroupFinder\\Media\\IconRoleDamage.tga")
 click(chip1)
 check("one-click invite", M.invited[#M.invited], chip1.row.leader)
 Settings.Set("layout", "SIDEBAR")
@@ -3416,7 +3419,7 @@ for _, mode in ipairs(Layouts.ORDER) do
     local pr
     for _, row in ipairs(f.pool.used) do if row.kind == "PLAYER" then pr = row end end
     check(mode .. ": player row role column and level", pr ~= nil and (pr.roles[1]:IsShown() or pr.roles[2]:IsShown() or pr.roles[3]:IsShown()) and pr.level:GetText() ~= nil, true)
-    check(mode .. ": one listing button", LP.Frame().post:IsShown() and LP.Frame().remove == nil, true)
+    check(mode .. ": remove only alongside update", LP.Frame().post:IsShown() and LP.Frame().remove:IsShown() == (LP.Frame().post.mode == "UPDATE"), true)
     check(mode .. ": window size from its keys", f:GetWidth(), S((Layouts.SizeKeys(mode))))
 end
 Settings.Set("layout", "SIDEBAR")
@@ -3453,6 +3456,8 @@ Settings.Set("layout", "SIDEBAR")   -- the tests below were written for the side
 check("reset to the sidebar", f:GetWidth(), 720)
 end
 
+section("Group search and recruitment")
+dofile("recruitment.lua")({ ns = ns, M = M, check = check, result = result, member = member, click = click })
 click(f.header.close)
 check("close button", W.IsShown(), false)
 check("no search was ever blocked", #lfg.blocked, 0)
