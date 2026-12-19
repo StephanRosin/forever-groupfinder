@@ -69,7 +69,7 @@ function Book.Create(f)
     book.need = C.Text(book, "small")
     book.need.sizeKey = "buttonTextSize"
     book.need:SetJustifyH("RIGHT")
-    book.filters = C.Chip(book, { icon = "ChevronDown", onClick = function()
+    book.filters = C.Chip(book, { icon = "Filter", tip = function() return L.BOOK_FILTERS end, onClick = function()
         book.expanded = not book.expanded
         if not book.expanded then f.filters.text:ClearFocus() end
         ns.Window.Arrange()
@@ -183,7 +183,9 @@ local function toolbar(f, width, y)
         if S(key) then n = n + 1 end
     end
     if (f.filters.text:GetText() or "") ~= "" then n = n + 1 end
-    book.filters:SetLabel(L.BOOK_FILTERS .. (n > 0 and " (" .. n .. ")" or ""))
+    local size = math.min(18, C.ChipHeight() - 3)
+    book.filters.icon:SetSize(size, size)
+    book.filters:SetLabel(n > 0 and tostring(n) or "")
     book.filters:SetOn(book.expanded or n > 0)
     book.filters:Fit()
     local h = math.max(C.ChipHeight(), S("buttonTextSize") + 4)
@@ -203,7 +205,6 @@ end
 
 function Book.Summary(f)
     local text = f.listing.status:GetText() or ""
-    if f.folded then text = L.MY_LISTING .. "   ·   " .. text end
     if ns.ListingPanel.Warning() then text = L.EXPIRY_WARNING .. "   " .. text end
     f.summary:SetText(text)
     C.Restyle(f.summary, ns.ListingPanel.Warning() and C.RED or C.TEXT)

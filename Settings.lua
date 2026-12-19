@@ -60,7 +60,7 @@ Settings.DEFAULTS = {
     -- List look
     playerRoleIconSize = 0, -- 0: the player row's height minus 6
     groupRoleIconSize = 24, -- a member slot in a group row (as large as the player rows' icons allow)
-    classIconSize = 15,
+    classIconSize = 26,
     classColorNames = true, -- else nameColor
     abbreviate = true,      -- short activity names in the player rows' chips (Abbrev.lua)
     chipBorderColor = { 0.2, 0.2, 0.2 },   -- a faint edge: the chips are tags, not buttons
@@ -189,6 +189,23 @@ local function copy(t)
     for k, v in pairs(t) do new[k] = copy(v) end
     return new
 end
+
+-- Some theme snapshots contain the old default explicitly. Drop only
+-- that value once, so a later choice of 15 px remains a real preference.
+ns.On("PLAYER_LOGIN", function()
+    local account = ns.AccountDB()
+    if account.playerIconUpgraded then return end
+    local function upgrade(set)
+        if type(set) == "table" and set.classIconSize == 15 then set.classIconSize = nil end
+    end
+    for _, profile in pairs(account.profiles) do
+        upgrade(profile)
+        if type(profile) == "table" and type(profile.themeSets) == "table" then
+            for _, set in pairs(profile.themeSets) do upgrade(set) end
+        end
+    end
+    account.playerIconUpgraded = true
+end)
 
 function Settings.Get(key)
     local v = ns.DB()[key]

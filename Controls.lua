@@ -131,11 +131,16 @@ function Controls.PaintIcon(b)
     b.icon:SetVertexColor(c[1], c[2], c[3])
 end
 
+local function iconSize(button)
+    if button.iconOnly then return math.min(20, button:GetHeight() - 3) end
+    return math.max(8, Settings.Get("buttonTextSize") - 2)
+end
+
 -- Height and text size from the settings; the label keeps its colour.
 function Controls.Resize(b)
     b:SetHeight(heightOf(b))
     Controls.Restyle(b.label, b.labelColor)
-    local icon = math.max(8, math.floor(Settings.Get("buttonTextSize") - 2))
+    local icon = iconSize(b)
     if b.icon then b.icon:SetSize(icon, icon) end
     if b.iconName then Controls.PaintIcon(b) end
     if b.Fit and b.fitted then b:Fit() end
@@ -166,6 +171,8 @@ function Controls.Button(parent, opts)
     b.edges = Controls.Outline(b, Controls.EDGE)
     b.label = b:CreateFontString(nil, "OVERLAY")
     b.label.styleName, b.label.sizeKey = "small", "buttonTextSize"
+    b.iconOnly = opts.iconOnly
+    if b.iconOnly then b.label:Hide() end
     b.label:SetJustifyH("CENTER")
     b.label:SetWordWrap(false)
     b.label:SetPoint("CENTER", (opts.icon or opts.iconTexture) and 6 or 0, 0)
@@ -174,7 +181,7 @@ function Controls.Button(parent, opts)
     Controls.Restyle(b.label, b.labelColor)
     if opts.icon or opts.iconTexture then
         b.icon = b:CreateTexture(nil, "ARTWORK")
-        local icon = math.max(8, math.floor(Settings.Get("buttonTextSize") - 2))
+        local icon = iconSize(b)
         b.icon:SetSize(icon, icon)
         if opts.iconTexture then
             b.icon:SetTexture(opts.iconTexture)   -- a client texture, in its own colours
@@ -188,7 +195,11 @@ function Controls.Button(parent, opts)
         self.label:SetText(text or "")
         if self.icon then
             self.icon:ClearAllPoints()
-            self.icon:SetPoint("RIGHT", self.label, "LEFT", -3, 0)
+            if self.iconOnly or not text or text == "" then
+                self.icon:SetPoint("CENTER", self, "CENTER")
+            else
+                self.icon:SetPoint("RIGHT", self.label, "LEFT", -3, 0)
+            end
         end
     end
     function b.SetOff(self, off, offTip)

@@ -575,12 +575,17 @@ function Window.LayoutFilters()
     -- The refresh button first, as wide as its longest label (no jumping).
     local rb = f.refresh
     local widest = 0
-    for _, label in ipairs({ L.REFRESH_BUTTON .. " · " .. L.AGE_MINUTES:format(59), L.SEARCHING,
-        L.SEARCH_ERROR .. " · " .. L.AGE_MINUTES:format(59) }) do
+    local age = L.AGE_MINUTES:format(59)
+    local labels = { L.REFRESH_BUTTON .. " · " .. age, L.SEARCHING, L.SEARCH_ERROR .. " · " .. age }
+    if Layouts.Fieldbook() then
+        rb.icon:SetSize(16, 16)
+        labels = { age, L.SEARCHING, L.SEARCH_ERROR .. " · " .. age }
+    end
+    for _, label in ipairs(labels) do
         rb:SetLabel(label)
         widest = math.max(widest, rb.label:GetStringWidth())
     end
-    rb:SetWidth(math.floor(widest + 34))
+    rb:SetWidth(math.floor(widest + (Layouts.Fieldbook() and 38 or 34)))
     Window.UpdateRefresh()
     local items = Layouts.Fieldbook() and {} or { rb }
     chips.room:SetLabel(ns.Roles.IsAny() and L.ROOM_ME or L.ROOM_SHORT:format(ns.Roles.Text()))
@@ -700,6 +705,7 @@ local AGE_COLOR = "|cff8c8a80"
 function Window.RefreshLabel()
     if Finder.IsSearching() then return L.SEARCHING end
     local failed = status == "failed" or status == "unavailable"
+    if Layouts.Fieldbook() and not failed then return receivedAt and Controls.Age(Window.Elapsed()) or "" end
     local title = failed and L.SEARCH_ERROR or L.REFRESH_BUTTON
     if not receivedAt then return title end
     return title .. AGE_COLOR .. " · " .. Controls.Age(Window.Elapsed()) .. "|r"

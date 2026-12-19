@@ -214,6 +214,28 @@ return function(t)
     check("entrance region distinguished", row(83).entry.inDungeon, false)
     check("unselected entrance ignored", row(84).entry.destination, nil)
     check("shared activity in row", row(83).style:GetText(), "The Deadmines")
+    do
+        local player = row(85)
+        check("player class size", player.class:GetWidth(), 26)
+        check("centered class icon", player.class._points.LEFT[4], 0)
+        check("centered name without note", player.name._points.LEFT[4], 0)
+        check("centered age", player.age._points.LEFT[4], 0)
+        check("centered location without zone", row(84).area._points.LEFT[4], 0)
+        check("name and note balanced", row(83).name._points.LEFT[4], -row(83).note._points.LEFT[4])
+        for _, action in ipairs({ player.invite, player.whisper }) do
+            check("icon action with tooltip", action.icon:IsShown() and not action.label:IsShown() and action.tip ~= nil, true)
+        end
+        local sample = { kind = "PLAYER", leader = "Near", roles = { healer = true }, area = "Westfall",
+            activityIDs = { 23, 22, 24 }, target = 22, comment = string.rep("ü", 65) }
+        local tip = ns.Rows.TooltipLines(sample, 0)
+        check("compact tooltip", #tip, 5)
+        check("shared goal and count", tip[3].text, "The Deadmines, +2")
+        check("UTF-8 preview", tip[4].text, "«" .. string.rep("ü", 56) .. "…»")
+        check("private note separate from comment", tip[5].text, "Note · Helpful")
+        local full = ns.Rows.TooltipLines(sample, 0, true)
+        check("extra goals on Shift", #full, 6)
+        check("full comment on Shift", full[5].text, "«" .. sample.comment .. "»")
+    end
     check("score clear of location", row(83).score._points.LEFT[3] + row(83).score:GetWidth() < row(83).pin._points.LEFT[3], true)
     click(row(83), "RightButton")
     local template = M.MenuFind(M.LastMenu(), "Whisper template").items[1]

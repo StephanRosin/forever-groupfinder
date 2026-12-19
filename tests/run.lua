@@ -84,7 +84,7 @@ for _, line in ipairs(tocLines()) do
 end
 check("Interface", toc.Interface, "16001")
 check("Title", toc.Title, "Forever Group Finder")
-check("Version", toc.Version, "1.13.0")
+check("Version", toc.Version, "1.13.1")
 check("saved variables (account)", toc.SavedVariables, "ForeverGroupFinderProfiles")
 check("saved variables (character)", toc.SavedVariablesPerCharacter, "ForeverGroupFinderChar")
 check("compartment click", toc.AddonCompartmentFunc, "ForeverGroupFinder_OnAddonCompartmentClick")
@@ -132,7 +132,7 @@ local EXPECTED = {
     locationFont = "Friz Quadrata", locationSize = 12, locationFlag = "SHADOW",
     chipFont = "Friz Quadrata", chipSize = 12, chipFlag = "SHADOW",
     ageFont = "Friz Quadrata", ageSize = 10, ageFlag = "SHADOW",
-    playerRoleIconSize = 0, groupRoleIconSize = 24, classIconSize = 15, classColorNames = true, seenAlpha = 45,
+    playerRoleIconSize = 0, groupRoleIconSize = 24, classIconSize = 26, classColorNames = true, seenAlpha = 45,
     abbreviate = true,
     noRoomAlpha = 45, buttonHeight = 22, chipHeight = 20, buttonTextSize = 12, theme = "CLASSIC",
 }
@@ -1183,6 +1183,21 @@ do
     m.hidden["Fut|1"] = clock + 600
     Mem.Prune()
     check("future timestamp is pruned", m.hidden["Fut|1"], nil)
+end
+
+do
+    local db = ns.AccountDB()
+    local profile = { classIconSize = 15, themeSets = { old = { classIconSize = 15 }, custom = { classIconSize = 20 } } }
+    db.profiles.IconTest = profile
+    db.playerIconUpgraded = nil
+    M.Fire("PLAYER_LOGIN")
+    check("upgrade explicit old class icon default", profile.classIconSize, nil)
+    check("upgrade theme snapshot", profile.themeSets.old.classIconSize, nil)
+    check("keep custom icon size", profile.themeSets.custom.classIconSize, 20)
+    profile.classIconSize = 15
+    M.Fire("PLAYER_LOGIN")
+    check("keep 15 px chosen after upgrade", profile.classIconSize, 15)
+    db.profiles.IconTest = nil
 end
 
 section("Results")
@@ -2657,6 +2672,11 @@ local function playerWith(ids, comment)
     ns.Rows.Layout(row, { id = 77, kind = "PLAYER", activityIDs = ids, leader = "Chip", comment = comment, age = 5,
         members = { { name = "Chip", level = 20, classFile = "MAGE" } }, roles = { dps = true } }, 800, 0)
     return row
+end
+do
+    local only = playerWith({ 22 }, "")
+    check("center solitary chip without comment", only.chips[1]._points.LEFT[4], 0)
+    check("center class beside name and location", only.class._points.LEFT[4], 0)
 end
 local one = playerWith({ 22 }, "lf group")
 check("1 activity: one line", one.chipLines, 1)
