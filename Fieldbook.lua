@@ -85,6 +85,10 @@ function Book.Create(f)
     book:SetAllPoints()
     f.book = book
     book.tabs = {}
+    book.goals = C.Chip(book, { icon = "ChevronDown", tip = function(self) return self.fullText end,
+        onClick = function() ns.Layouts.TogglePopup(f) end })
+    book.goals.label:SetWordWrap(false)
+    book.goals:Hide()
     book.need = C.Text(book, "small")
     book.need.sizeKey = "buttonTextSize"
     book.need:SetJustifyH("RIGHT")
@@ -267,14 +271,31 @@ function Book.Summary(f)
     if ns.ListingPanel.Warning() then text = L.EXPIRY_WARNING .. "   " .. text end
     f.summary:SetText(text)
     C.Restyle(f.summary, ns.ListingPanel.Warning() and C.RED or C.TEXT)
-    f.summary:SetShown(f.folded or ns.ListingPanel.Warning())
+    f.summary:Show()
+end
+
+-- Show target names in the editor header. Keep the complete selection
+-- accessible even if only the first name and a count fit next to the timer.
+local function editorHeader(f, y, width, h)
+    local b = f.book.goals
+    local ids, names = ns.Window.CheckedList(), {}
+    for _, id in ipairs(ids) do names[#names + 1] = ns.Activities.Name(id) or L.UNKNOWN_ACTIVITY end
+    local text = #names > 0 and table.concat(names, "   ·   ") or L.BOOK_PICK
+    b.fullText = #names > 0 and table.concat(names, "\n") .. "\n" .. L.TIP_ACTIVITY_BUTTON or L.TIP_ACTIVITY_BUTTON
+    b.label:SetWidth(0)
+    b:SetLabel(text)
+    b:SetOn(false)
+    if b:Fit() + 4 > width and #ids > 1 then b:SetLabel(ns.Rows.ActivityText(ids)) end
+    local w = math.min(b:Fit() + 4, width)
+    b.label:SetWidth(math.min(math.ceil(b.label:GetStringWidth()) + 2, w - 20))
+    place(b, f.book, PAD, y, w, h)
 end
 
 function Book.Arrange(f, width, height, top, queueRow)
     local inner = width - 2 * PAD
     f.listWidth = inner
     ns.ThemeArt.Watermark(f, 0, width)
-    local listingH = ns.ListingPanel.Layout(inner)
+    ns.ListingPanel.Refresh()
     local leaderH = ns.Column.Layout(inner)
     f.folded = f.foldListing
     if f.folded == nil then f.folded = not ns.ListingPanel.Warning() end
@@ -303,7 +324,10 @@ function Book.Arrange(f, width, height, top, queueRow)
         f.fold:SetHeight(math.max(30, C.ButtonHeight(), S("buttonTextSize") + 10))
         f.fold:SetWidth(math.max(164, f.fold:GetWidth() + 18))
     end
+    if not f.folded then f.fold:SetHeight(math.max(30, C.ButtonHeight(), C.ChipHeight())) end
     local footH = math.max(26, f.fold:GetHeight(), 2 * S("smallSize") + 4)
+    local listingH = 0
+    if not f.folded then listingH = ns.ListingPanel.LayoutBook(inner, listingColor()) end
     local footer = footH + 2 * PAD + (f.folded and 0 or listingH + GAP)
     local rowH = math.max(S("rowHeight"), ns.Rows.PlayerHeight(inner))
     local actual = math.max(height, y + 18 + rowH * 3 + footer)
@@ -315,7 +339,15 @@ function Book.Arrange(f, width, height, top, queueRow)
     place(f.rule, f, 0, bottom, width, 1)
     place(f.fold, f, width - PAD - f.fold:GetWidth(), bottom + PAD + math.floor((footH - f.fold:GetHeight()) / 2))
     f.summary:SetJustifyH("RIGHT")
-    place(f.summary, f, PAD, bottom + PAD, inner - f.fold:GetWidth() - 2 * GAP, footH)
+    local space = inner - f.fold:GetWidth() - 2 * GAP
+    local goalsW = 0
+    if f.folded then
+        f.book.goals:Hide()
+    else
+        goalsW = math.floor(space * (ns.ListingPanel.Warning() and 0.36 or 0.58))
+        editorHeader(f, bottom + PAD, goalsW - GAP, footH)
+    end
+    place(f.summary, f, PAD + goalsW, bottom + PAD, space - goalsW, footH)
     Book.Summary(f)
     f.listing:SetShown(not f.folded)
     if not f.folded then place(f.listing, f, PAD, bottom + PAD + footH + GAP, inner, listingH) end

@@ -240,7 +240,7 @@ local OFF_ALPHA, OFF_RING = 0.55, { 0.45, 0.45, 0.45, 0.8 }
 local function paintRole(b)
     b.icon:SetDesaturated(not b.on)
     b.icon:SetAlpha(b.on and 1 or OFF_ALPHA)
-    Controls.PaintOutline(b.ring, b.on and Controls.GOLD or OFF_RING)
+    Controls.PaintOutline(b.ring, b.on and (Controls.SearchAccent or Controls.GOLD) or OFF_RING)
 end
 
 -- Fills the texts and buttons (no layout).
@@ -272,7 +272,6 @@ function Panel.Refresh()
     for key, fs in pairs(p.labels) do fs:SetText(L["LISTING_LABEL_" .. key]) end
     p.roomOnly:SetLabel(L.FILTER_ROOM_FOR_ME)
     p.roomOnly:SetChecked(S("filterMyRole"))
-    p.comment:SetLabel(L.COMMENT_EDIT)
     -- In combat the client refuses Blizzard's panel from addon code ("Interface action failed").
     if InCombatLockdown() then
         p.comment:SetOff(true, L.TIP_NOT_IN_COMBAT)
@@ -281,7 +280,11 @@ function Panel.Refresh()
     end
     p.extend:SetLabel(L.EXTEND)
     local comment = state.comment
-    if type(comment) == "string" and comment ~= "" then
+    local hasComment = type(comment) == "string" and comment ~= ""
+    local adding = ns.Layouts.Fieldbook() and not hasComment
+    p.comment:SetLabel(adding and L.COMMENT_ADD or L.COMMENT_EDIT)
+    p.commentText:SetShown(not adding)
+    if hasComment then
         Controls.Restyle(p.commentText)
         p.commentText:SetText(comment)
     else
@@ -297,7 +300,7 @@ function Panel.Refresh()
     end
     p.hint:SetText(ns.Layouts.Fieldbook() and L.BOOK_HINT or L.HINT_TICK_ACTIVITIES)
     p.warningText:SetText(L.EXPIRY_WARNING)
-    p.leader:SetText(Panel.LeaderText() or "")
+    if not ns.Layouts.Fieldbook() then p.leader:SetText(Panel.LeaderText() or "") end
 end
 
 -- A table: dim labels right-aligned in a fixed column, the values beside
@@ -318,6 +321,15 @@ end
 
 function Panel.Layout(width)
     if not p then return 0 end
+    if p.bookLayout then
+        p.bookLayout = nil
+        p.post.solid, p.post.label.onSolid = nil, nil
+        p.post.primary, p.post.labelColor, p.post.offAlpha = true, Controls.GOLD, nil
+        Controls.Resize(p.post)
+        p.pill:Show()
+        p.anyRole:Show()
+        for _, fs in pairs(p.labels) do fs:Show(); fs:SetJustifyH("RIGHT") end
+    end
     Panel.Refresh()
     local bh, ch = Controls.ButtonHeight(), Controls.ChipHeight()
     local labelW = 0
@@ -466,6 +478,112 @@ function Panel.Layout(width)
     return y - GAP
 end
 
+-- Fieldbook keeps status, goals and the room filter outside the editor.
+-- All choices share one baseline. Posting stays at the bottom right.
+local function bookControl(b, x, y, w, h)
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", p, "TOPLEFT", x, -y)
+    b:SetSize(w, h)
+    b:Show()
+end
+
+local function bookLabel(fs, x, y, h)
+    fs:SetJustifyH("LEFT")
+    fs:ClearAllPoints()
+    fs:SetPoint("LEFT", p, "TOPLEFT", x, -y - h / 2)
+    fs:Show()
+end
+
+local function bookChoices(width, vx, h)
+    local x, y = vx, 0
+    local personal = solo()
+    p.labels.ROLES:SetShown(personal)
+    if personal then bookLabel(p.labels.ROLES, 0, 0, h) end
+    local allowed = personal and ns.Roles.Allowed()
+    for _, key in ipairs(ns.Roles.KEYS) do
+        local b = p.roles[key]
+        if personal and allowed[key] then
+            bookControl(b, x, 0, h, h)
+            x = x + h + GAP
+        else
+            b:Hide()
+        end
+    end
+    p.anyRole:SetShown(personal)
+    if personal then
+        bookControl(p.anyRole, x, 0, p.anyRole:Fit(), h)
+        x = x + p.anyRole:GetWidth() + 4 * COL_GAP
+    end
+    local style = p.labels.PLAYSTYLE
+    local sw = 0
+    for _, v in ipairs(ns.Playstyle.VALUES) do
+        sw = math.max(sw, p.styles[v]:Fit())
+    end
+    local count = #ns.Playstyle.VALUES
+    local span = count * sw + (count - 1) * GAP
+    if personal and x + style:GetStringWidth() + COL_GAP + span <= width then
+        x = width - span
+        bookLabel(style, x - style:GetStringWidth() - COL_GAP, y, h)
+    else
+        if personal then y = h + COL_GAP end
+        bookLabel(style, 0, y, h)
+        x = vx
+    end
+    for _, v in ipairs(ns.Playstyle.VALUES) do
+        if x + sw > width then x, y = vx, y + h + GAP end
+        bookControl(p.styles[v], x, y, sw, h)
+        x = x + sw + GAP
+    end
+    return y + h + COL_GAP
+end
+
+local function bookActions(width, vx, y, h, fill)
+    local post = p.post
+    local primary = post.mode ~= "REMOVE" and not post.off
+    post.solid, post.label.onSolid = primary and fill or nil, primary
+    -- A disabled action explains which choice is still required.
+    post.primary, post.labelColor, post.offAlpha = primary, Controls.TEXT, 0.75
+    Controls.Resize(post)
+    post:SetOff(post.off, post.offTip)
+    local postW = math.max(164, math.ceil(post.label:GetStringWidth()) + 32)
+    local editW = math.ceil(p.comment.label:GetStringWidth()) + 32
+    local removeW = p.remove:IsShown() and p.remove:Fit() + GAP or 0
+    local extendW = warning and math.ceil(p.extend.label:GetStringWidth()) + 24 + GAP or 0
+    local right = width - postW - removeW - extendW
+    local textX = vx + editW + COL_GAP
+    local wrap = right - textX < 160
+    bookLabel(p.labels.COMMENT, 0, y, h)
+    bookControl(p.comment, vx, y, editW, h)
+    p.commentText:ClearAllPoints()
+    p.commentText:SetPoint("LEFT", p, "TOPLEFT", textX, -y - h / 2)
+    p.commentText:SetWidth((wrap and width or right - 2 * COL_GAP) - textX)
+    if wrap then y = y + h + COL_GAP end
+    p.extend:SetShown(warning)
+    if warning then bookControl(p.extend, right, y, extendW - GAP, h) end
+    if removeW > 0 then bookControl(p.remove, right + extendW, y, removeW - GAP, h) end
+    bookControl(post, width - postW, y, postW, h)
+    return y + h
+end
+
+function Panel.LayoutBook(width, fill)
+    p.bookLayout = true
+    for _, part in ipairs({ p.labels.STATUS, p.labels.FOR, p.pill, p.roomOnly, p.warningText, p.leader, p.hint }) do
+        part:Hide()
+    end
+    for _, c in ipairs(p.chips) do c:Hide() end
+    p.labels.ROLES:SetText(L.QUEUE_AS)
+    local labelW = 0
+    for _, fs in ipairs({ p.labels.ROLES, p.labels.PLAYSTYLE, p.labels.COMMENT }) do
+        Controls.Restyle(fs, Controls.TEXT)
+        labelW = math.max(labelW, fs:GetStringWidth())
+    end
+    p.labelW = math.ceil(labelW)
+    local vx = p.labelW + 2 * COL_GAP
+    local h = math.max(30, Controls.ChipHeight(), Controls.ButtonHeight(), S("buttonTextSize") + 8)
+    local y = bookChoices(width, vx, h)
+    return bookActions(width, vx, y, h, fill)
+end
+
 -- Building -------------------------------------------------------------------------------------
 
 -- A large role icon (our role badge, as in the rows); see paintRole.
@@ -524,7 +642,11 @@ function Panel.Create(parent)
     p.hint = Controls.Text(p, "small")
     p.commentText = Controls.Text(p, "comment")
     p.comment = Controls.Button(p, { text = "", iconTexture = EDIT_ICON, onClick = function() Panel.OpenComment() end,
-        tip = function() return L.TIP_COMMENT end })
+        tip = function()
+            local text = p.commentText:GetText()
+            if p.bookLayout and p.commentText:IsShown() and text then return text .. "\n" .. L.TIP_COMMENT end
+            return L.TIP_COMMENT
+        end })
     p.warningText = Controls.Text(p, "comment")
     Controls.Restyle(p.warningText, Controls.RED)
     p.extend = Controls.Button(p, { text = "", onClick = function() Panel.Extend() end, tip = function() return L.TIP_EXTEND end })

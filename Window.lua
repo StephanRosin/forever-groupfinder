@@ -602,7 +602,7 @@ function Window.LayoutFilters()
     local items = Layouts.Fieldbook() and {} or { rb }
     chips.room:SetLabel(ns.Roles.IsAny() and L.ROOM_ME or L.ROOM_SHORT:format(ns.Roles.Text()))
     chips.room:SetChecked(S("filterMyRole"))
-    local showRoom = view == "GROUP" or (view == "ALL" and f.folded)
+    local showRoom = view == "GROUP" or (view == "ALL" and (f.folded or Layouts.Fieldbook()))
     chips.room:SetShown(showRoom)
     if showRoom and not Layouts.Fieldbook() then items[#items + 1] = chips.room end
     if view == "PLAYER" and not Layouts.Fieldbook() then
@@ -858,7 +858,7 @@ function Window.Tick()
     ns.Listing.Tick()
     ns.Undo.Tick()
     ns.ListingPanel.UpdateClock()
-    if f.folded then Layouts.UpdateSummary(f) end
+    if f.folded or Layouts.Fieldbook() then Layouts.UpdateSummary(f) end
     local elapsed = Window.Elapsed()
     for _, row in ipairs(f.pool.used) do
         if row.entry then Rows.SetAge(row, row.entry, elapsed) end

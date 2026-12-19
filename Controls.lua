@@ -79,6 +79,7 @@ local function hideTooltip() GameTooltip:Hide() end
 
 local MUTED_EDGE = { 0.29, 0.30, 0.32 }
 local function paintButton(b)
+    b:SetAlpha(b.off and (b.offAlpha or Controls.DISABLED_ALPHA) or 1)
     local hover = b.hover and not b.off
     local accent = Controls.SearchAccent
     if b.solid then
@@ -88,7 +89,6 @@ local function paintButton(b)
         b.bg:SetGradient("VERTICAL", surface, surface)
         Controls.PaintOutline(b.edges, hover and Controls.TEXT or accent or Controls.GOLD)
         Controls.Color(b.label, fill.ink)
-        b:SetAlpha(b.off and Controls.DISABLED_ALPHA or 1)
         return
     end
     if accent and b.muted and b.icon then
@@ -105,7 +105,6 @@ local function paintButton(b)
             CreateColor(0.07 + r * base, 0.075 + g * base, 0.08 + blue * base, 0.94))
         local label = b.labelColor == Controls.GOLD and accent or b.labelColor
         Controls.Color(b.label, label)
-        b:SetAlpha(b.off and Controls.DISABLED_ALPHA or 1)
         return
     end
     local c = (b.on or b.primary) and Controls.GOLD or Controls.EDGE
@@ -121,7 +120,6 @@ local function paintButton(b)
         b.bg:SetGradient("VERTICAL", CreateColor(0.13, 0.1, 0.04, 0.95),
             hover and CreateColor(0.3, 0.23, 0.09, 0.95) or CreateColor(0.23, 0.17, 0.06, 0.95))
     end
-    b:SetAlpha(b.off and Controls.DISABLED_ALPHA or 1)
 end
 
 -- Sizes: every button and chip takes its height and text size from the

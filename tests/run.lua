@@ -84,7 +84,7 @@ for _, line in ipairs(tocLines()) do
 end
 check("Interface", toc.Interface, "16001")
 check("Title", toc.Title, "Forever Group Finder")
-check("Version", toc.Version, "1.13.2")
+check("Version", toc.Version, "1.13.3")
 check("saved variables (account)", toc.SavedVariables, "ForeverGroupFinderProfiles")
 check("saved variables (character)", toc.SavedVariablesPerCharacter, "ForeverGroupFinderChar")
 check("compartment click", toc.AddonCompartmentFunc, "ForeverGroupFinder_OnAddonCompartmentClick")
@@ -3004,8 +3004,8 @@ local function insideListing()
     for _, fr in ipairs({ lp.post, lp.roomOnly, lp.roles.tank, lp.chips[1] }) do
         if fr and fr:IsShown() and x0(fr) and x0(fr) + fr:GetWidth() > w + 0.5 then return false end
     end
-    local cl = lp.comment._points.LEFT
-    return cl[3] + lp.comment:GetWidth() <= w + 0.5 and cl[3] >= lp.labelW
+    local left = x0(lp.comment)
+    return left + lp.comment:GetWidth() <= w + 0.5 and left >= lp.labelW
 end
 local function insideFilters()
     local bar = f.filters
@@ -3025,8 +3025,19 @@ for _, mode in ipairs(Layouts.ORDER) do
     for _, sz in ipairs({ { 18, 14, 9 }, { 32, 28, 18 } }) do
         Settings.SetMany({ layout = mode, buttonHeight = sz[1], chipHeight = sz[2], buttonTextSize = sz[3] })
         local tag = mode .. " " .. sz[1] .. "/" .. sz[2] .. "/" .. sz[3] .. ": "
-        check(tag .. "button height applied", LP.Frame().comment:GetHeight(), sz[1])
-        check(tag .. "pill as tall as the main button", LP.Frame().pill:GetHeight() .. "/" .. LP.Frame().post:GetHeight(), sz[1] .. "/" .. sz[1])
+        local editor = LP.Frame()
+        if mode == "FIELDBOOK" then
+            if f.folded then click(f.fold) end
+            check(tag .. "editor height", editor.comment:GetHeight(), math.max(30, sz[1]))
+            check(tag .. "aligned submit and comment", editor.post:GetHeight(), editor.comment:GetHeight())
+            check(tag .. "status in header", not editor.pill:IsShown() and f.summary:IsVisible(), true)
+            for _, b in ipairs(editor.styles) do
+                check(tag .. "style stays within editor", x0(b) + b:GetWidth() <= editor:GetWidth(), true)
+            end
+        else
+            check(tag .. "button height applied", editor.comment:GetHeight(), sz[1])
+            check(tag .. "pill as tall as the main button", editor.pill:GetHeight() .. "/" .. editor.post:GetHeight(), sz[1] .. "/" .. sz[1])
+        end
         check(tag .. "chip height applied", f.filters.chips.language:GetHeight(), sz[2])
         check(tag .. "text size applied", f.filters.chips.language.label._font[2], sz[3])
         check(tag .. "listing values inside", insideListing(), true)
