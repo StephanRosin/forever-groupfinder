@@ -3,15 +3,6 @@ local L, C, S = ns.L, ns.Controls, ns.Settings.Get
 local Book = {}
 ns.Fieldbook = Book
 
--- Local preview. Only the active profile / theme opts in once. A subsequent
--- selection in Window > Layout must survive /reload, including the old default.
-ns.On("PLAYER_LOGIN", function()
-    local account = ns.AccountDB()
-    if ns.freshInstall or account.fieldbookPreview then return end
-    account.fieldbookPreview = ns.Layouts.Current()
-    ns.Settings.Set("layout", "FIELDBOOK")
-end)
-
 local PAD, GAP = 8, 6
 local function place(widget, parent, x, y, w, h)
     widget:ClearAllPoints()

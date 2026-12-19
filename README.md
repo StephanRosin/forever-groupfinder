@@ -32,22 +32,28 @@ Then `/reload` or restart the game.
 
 ## Features
 
-- **Layouts**: "List and details" (default) and "Sidebar".
-- **Activities** by category with a fit colour for your level and an
-  "Only in my level range" switch.
-- **Groups** sectioned per dungeon (collapsible), role icons Tank, Healer, DPS
-  including free slots, leader, levels and size.
-- **Players** with a role icon and level, name, location, abbreviated dungeon
-  tags, comment and playstyle; sort by role, level or newest.
-- **Filters**: room for my roles (default on), level fits, hide seen, language,
-  playstyle, text.
-- **My listing**: status, roles (limited to your class's roles), playstyle,
-  purpose and comment, one Post/Update/Remove button, expiry warning and extend.
-- **Details**: members, free slots, whisper and whisper templates, seen, hide,
-  ignore with undo.
+- **Fieldbook** puts category tabs at the top, opens group details in the
+  list and keeps your listing at the bottom. Choose it under
+  `/fgf options` → **Window** → **Layout**. You can also use **List and details**
+  (the default) or **Activity column**. Each layout remembers its own size.
+- **Groups**, **Players** and **All** let you switch between finding a group
+  and recruiting players. Pick a category and one or more activities.
+- **My role** lets solo players choose a role or **Any role** for their class.
+  Post or update your listing to submit the selection.
+- **Hide 1–2 stars** filters players and groups containing someone you rated
+  poorly. Unrated players stay visible. Ratings and notes are private.
+- **Players** shows roles, level, class, location and personal ratings.
+  Sort by entrance zone, rating, role, level or listing age. Hold Shift
+  before hovering over a player to read all their activities and full notes.
+- **Recruiting** in Fieldbook lets group leaders click a missing role to find
+  matching players. Whisper, use a message template or invite from the list.
+- **Filters** include room for your role, level, language, playstyle and text.
+- **My listing** lets you choose activities, roles and playstyle, edit your
+  comment, update or remove the entry and extend it before it expires.
+- **Group details** show members and free slots. The action menu lets you
+  mark a listing as seen, hide it or ignore the leader.
 - **Report player** opens Blizzard's report dialog for the selected listing.
   Right-click a player or group, choose **Report player...**, then select a reason and confirm.
-- **Leader help**: missing roles, fitting players, one-click invite.
 - **Themes (beta)**: Classic plus eleven looks (wooden plaque, technology, parchment,
   runestone, stained glass, comic, frost, pixel, Swiss Clean, console, pitwall) for the window and its panels; each
   theme keeps a whole set of settings of its own, Classic stays as you set it up.

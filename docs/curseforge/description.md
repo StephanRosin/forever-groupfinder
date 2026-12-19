@@ -8,41 +8,40 @@ A group finder for WoW: Forever in one window: browse groups and players per dun
 
 A group finder built for **WoW: Forever**. One window replaces Blizzard's group finder: search groups and players, post your own listing, and get a group together without leaving it. Written from scratch, in the look of the other Forever addons. English, Deutsch, Español, Français.
 
-## Two layouts
-- **List and details** (default): your listing and the list in one column; a details column opens when you click a group.
-- **Sidebar**: the activity list always visible on the left; group details open as a side panel. Switch in the options.
+## Choose a layout
 
-## Activities
-- Pick a category with the radio buttons; every activity shows a **fit colour** for your level.
-- **Only in my level range** hides the rest.
+Open `/fgf options` → **Window** → **Layout**.
 
-## Groups
-- Sectioned **per dungeon**, each section collapsible.
-- Role icons in the order Tank, Healer, DPS — **free slots included** — plus leader, levels and group size.
+- **Fieldbook** puts category tabs above the results. Click a group to expand its details in place. Open your own listing at the bottom.
+- **List and details** is the default. A selected group opens in a column inside the window.
+- **Activity column** keeps the activity list on the left. Group details open beside the window.
 
-## Players
-- A big role icon with level, name, location, abbreviated dungeon tags, comment and playstyle.
-- Sort by **role**, **level** or **newest**.
+## Find a group
 
-## Filters
-- **Room for my roles** (on by default), **level fits**, **hide seen**, **language**, **playstyle** and a **text search**.
+- Select a category and activities. Switch between **Groups**, **Players** and **All**.
+- Choose **My role** or **Any role** and filter for groups with room for you.
+- Check free slots and read your private notes. **Hide 1–2 stars** hides players and groups containing someone you personally rated one or two stars. Unrated players stay visible.
+- Narrow results by level, language, playstyle or text.
+
+## Recruit players
+
+- In Fieldbook, click a missing role to see matching players. Click it again to clear the role filter.
+- Compare roles, level, class, personal ratings and reported location. The list shows when someone is in the dungeon or its entrance zone, where known.
+- Whisper or invite directly. Right-click the whisper button for templates. Hold Shift before hovering over a player to see their full list of activities and notes.
 
 ## My listing
-- One table for your listing: status, roles (limited to what your class can do, with icons), playstyle, what it is for and a comment.
-- One button to **Post**, **Update** or **Remove**.
-- Warns before the listing **expires** and lets you extend it.
-- Comments on your own listing need a **Blizzard account authenticator** — that is a Blizzard rule, not the addon's. Without one, the rest of the listing works as usual.
+
+- Choose activities, roles and playstyle. Click **Post** or **Update** to submit your choices.
+- You can remove your listing or extend it before it expires.
+- Blizzard requires an account authenticator to edit the comment. The rest of the listing works without one.
 
 ## Details and contact
 - Right-click a player or group and choose **Report player...** to open Blizzard's report dialog for that listing. You choose the reason and confirm before anything is sent.
 - Members and free slots, **whisper** (with your own **whisper templates**), mark as **seen**, **hide**, **ignore** — with undo.
 
-## Leader help
-- Shows the **missing roles**, lists **fitting players** and invites them with **one click**.
-
 ## Searching
-- A search runs **on every click** (the Refresh button, ticking a dungeon, a category, a filter change). The game blocks addons from searching on a timer, so the list never refreshes by itself; it tells you when it is **outdated** with a gentle pulse.
-- Rows update live while you look at them.
+
+Use Refresh for fresh results. Role and personal rating filters update the list locally. The game restricts automatic searches, so the window indicates when results are out of date.
 
 ## Window
 - Always **moves by its title**. The lock only stops resizing: unlocked, drag its corners to change the size.

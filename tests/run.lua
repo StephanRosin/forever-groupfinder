@@ -1200,6 +1200,17 @@ do
     db.profiles.IconTest = nil
 end
 
+do
+    local fresh, layout = ns.freshInstall, ns.DB().layout
+    ns.freshInstall = false
+    for _, choice in ipairs({ "DETAILS", "SIDEBAR", "FIELDBOOK" }) do
+        ns.DB().layout = choice
+        M.Fire("PLAYER_LOGIN")
+        check("login preserves chosen layout " .. choice, ns.Layouts.Current(), choice)
+    end
+    ns.freshInstall, ns.DB().layout = fresh, layout
+end
+
 section("Results")
 local R = ns.Results
 check("Results exists", R ~= nil, true)
