@@ -269,25 +269,25 @@ return function(t)
     result(5, "Stabby", { member("Stabby", "ROGUE", 19, "Darnassus", { tank = false, healer = false, dps = true }) })
     W.SetCheckedList({ 22 })
     M.Fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
-    check("layout default", Layouts.Current(), "SIDEBAR")
+    check("sidebar selected", Layouts.Current(), "SIDEBAR")
     check("sidebar: activity column shown", f.side:IsShown(), true)
     check("sidebar: no activity button", f.activity:IsShown(), false)
     check("sidebar: no details column", f.detail:IsShown() or f.column:IsShown(), false)
     check("sidebar: list beside the column", f.listWidth, 720 - 190 - 1 - 16)
     check("sidebar: listing on the right", f.listing._points.TOPLEFT[3], 190 + 1 + 8)
-    check("an unknown layout counts as the default (details)", (function()
+    check("an unknown layout counts as the default (Fieldbook)", (function()
         ns.DB().layout = "BOGUS"
         local m = Layouts.Current()
         ns.DB().layout = nil
         return m
-    end)(), "DETAILS")
+    end)(), "FIELDBOOK")
     check("the removed STACKED layout becomes DETAILS", (function()
         ns.DB().layout = "STACKED"
         local m = Layouts.Current()
         local stored = ns.DB().layout
         Settings.Set("layout", "SIDEBAR")
         return m .. "/" .. tostring(stored)
-    end)(), "DETAILS/nil")
+    end)(), "DETAILS/DETAILS")
     check("three layouts", table.concat(Layouts.ORDER, ","), "FIELDBOOK,SIDEBAR,DETAILS")
     -- The floating details panel (sidebar layout) wears the window's header.
     local gRow

@@ -12,8 +12,8 @@ A group finder built for **WoW: Forever**. One window replaces Blizzard's group 
 
 Open `/fgf options` → **Window** → **Layout**.
 
-- **Fieldbook** puts category tabs above the results. Click a group to expand its details in place. Open your own listing at the bottom.
-- **List and details** is the default. A selected group opens in a column inside the window.
+- **Fieldbook** is the default. It puts category tabs above the results. Click a group to expand its details in place. Open your own listing at the bottom.
+- **List and details** opens the selected group in a column inside the window.
 - **Activity column** keeps the activity list on the left. Group details open beside the window.
 
 ## Find a group

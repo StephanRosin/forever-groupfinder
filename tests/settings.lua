@@ -3,12 +3,13 @@ return function(t)
     local S, Settings = ns.Settings.Get, ns.Settings
 
     section("Shipped defaults")
+    check("new account starts in Fieldbook", ns.Layouts.Current(), "FIELDBOOK")
     local D = Settings.DEFAULTS
     local EXPECTED = {
         replaceBlizzard = true, minimapShow = false, minimapAngle = 215, compartment = true,
         point = "CENTER", relPoint = "CENTER", x = 0, y = 40, width = 720, height = 460,
         scale = 104, locked = false, sideWidth = 190,
-        layout = "DETAILS", detailsWidth = 994, detailsHeight = 574, bookWidth = 1000, bookHeight = 640,
+        layout = "FIELDBOOK", detailsWidth = 994, detailsHeight = 574, bookWidth = 1000, bookHeight = 640,
         minInterval = 1, levelRangeOnly = true, category = 2, sortFriendsFirst = true, playerSort = "ROLE",
         filterMyRole = true, filterLevelFits = false, hideSeen = false, hideLowRatings = false, hideClassTaken = false, whisperMarksSeen = false,
         markOpenSlot = true, showPlayers = true, rowHeight = 26, playerRowHeight = 35,
@@ -244,13 +245,31 @@ return function(t)
     end
 
     do
-        local fresh, layout = ns.freshInstall, ns.DB().layout
+        section("Fieldbook rollout")
+        local account = ns.AccountDB()
+        local other = {
+            layout = "DETAILS", classIconSize = 15, bookWidth = 1040,
+            themeSets = { CLASSIC = { layout = "SIDEBAR" }, PITWALL = { layout = "DETAILS", bookHeight = 620 } },
+        }
         ns.freshInstall = false
+        account.fieldbookDefaultApplied = nil
+        account.profiles.Other = other
+        ns.DB().layout = "SIDEBAR"
+        M.Fire("PLAYER_LOGIN")
+        check("active profile starts in Fieldbook", ns.Layouts.Current(), "FIELDBOOK")
+        check("inactive profile uses default", other.layout, nil)
+        check("stored sidebar cleared", other.themeSets.CLASSIC.layout, nil)
+        check("stored details cleared", other.themeSets.PITWALL.layout, nil)
+        check("keep custom width", other.bookWidth, 1040)
+        check("keep theme height", other.themeSets.PITWALL.bookHeight, 620)
+        check("do not repeat the icon migration", other.classIconSize, 15)
+
+        other.themeSets.CLASSIC.layout = "SIDEBAR"
         for _, choice in ipairs({ "DETAILS", "SIDEBAR", "FIELDBOOK" }) do
-            ns.DB().layout = choice
+            Settings.Set("layout", choice)
             M.Fire("PLAYER_LOGIN")
             check("login preserves chosen layout " .. choice, ns.Layouts.Current(), choice)
         end
-        ns.freshInstall, ns.DB().layout = fresh, layout
+        check("later theme choice survives login", other.themeSets.CLASSIC.layout, "SIDEBAR")
     end
 end

@@ -33,7 +33,7 @@ Settings.DEFAULTS = {
     locked = false,
     sideWidth = 190,        -- the side panel of the window
     -- Layouts have independent sizes. The original width and height belong to SIDEBAR.
-    layout = "DETAILS",
+    layout = "FIELDBOOK",
     bookWidth = 1000,
     bookHeight = 640,
     detailsWidth = 994,
@@ -190,13 +190,17 @@ local function copy(t)
     return new
 end
 
--- Some theme snapshots contain the old default explicitly. Drop only
--- that value once, so a later choice of 15 px remains a real preference.
+-- Apply each change once across all profiles and saved themes. Everyone
+-- starts in Fieldbook on upgrade. Later layout and icon choices persist.
 ns.On("PLAYER_LOGIN", function()
     local account = ns.AccountDB()
-    if account.playerIconUpgraded then return end
+    local upgradeIcon = not account.playerIconUpgraded
+    local useFieldbook = not account.fieldbookDefaultApplied
+    if not upgradeIcon and not useFieldbook then return end
     local function upgrade(set)
-        if type(set) == "table" and set.classIconSize == 15 then set.classIconSize = nil end
+        if type(set) ~= "table" then return end
+        if upgradeIcon and set.classIconSize == 15 then set.classIconSize = nil end
+        if useFieldbook then set.layout = nil end
     end
     for _, profile in pairs(account.profiles) do
         upgrade(profile)
@@ -205,6 +209,7 @@ ns.On("PLAYER_LOGIN", function()
         end
     end
     account.playerIconUpgraded = true
+    account.fieldbookDefaultApplied = true
 end)
 
 function Settings.Get(key)

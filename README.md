@@ -32,10 +32,12 @@ Then `/reload` or restart the game.
 
 ## Features
 
-- **Fieldbook** puts category tabs at the top, opens group details in the
-  list and keeps your listing at the bottom. Choose it under
-  `/fgf options` → **Window** → **Layout**. You can also use **List and details**
-  (the default) or **Activity column**. Each layout remembers its own size.
+- **Fieldbook** is the default layout. It puts category tabs at the top, opens
+  group details in the list and keeps your listing at the bottom. On the first
+  login after updating to 1.13.4, all profiles and themes switch to Fieldbook.
+  To switch to **List and details** or **Activity column**, open
+  `/fgf options` → **Window** → **Layout**. Your choice and each layout’s size
+  are saved.
 - **Groups**, **Players** and **All** let you switch between finding a group
   and recruiting players. Pick a category and one or more activities.
 - **My role** lets solo players choose a role or **Any role** for their class.

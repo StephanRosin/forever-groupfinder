@@ -31,7 +31,7 @@ return function(t)
     end
     check("Interface", toc.Interface, "16001")
     check("Title", toc.Title, "Forever Group Finder")
-    check("Version", toc.Version, "1.13.3")
+    check("Version", toc.Version, "1.13.4")
     check("saved variables (account)", toc.SavedVariables, "ForeverGroupFinderProfiles")
     check("saved variables (character)", toc.SavedVariablesPerCharacter, "ForeverGroupFinderChar")
     check("compartment click", toc.AddonCompartmentFunc, "ForeverGroupFinder_OnAddonCompartmentClick")
