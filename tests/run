@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
-# Runs the tests with Lua 5.1, as in the game.
-set -e
-HERE="$(cd "$(dirname "$0")" && pwd)"
-cd "$HERE"
-exec lua5.1 -e "ADDONDIR='$(cd "$HERE/.." && pwd)'" run.lua
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export ADDONDIR="$PWD"
+if [[ ${1:-} == --changed ]]; then
+    if (( $# > 2 )); then echo 'Usage: tests/run --changed [base]' >&2; exit 2; fi
+    base=$(git rev-parse --verify --end-of-options "${2:-HEAD}^{commit}")
+    # Include deletions and both sides of renames, plus new files.
+    paths=$(git diff --name-only --no-renames "$base" --)
+    new=$(git ls-files --others --exclude-standard)
+    mapfile -t files <<< "$paths"$'\n'"$new"
+    set -- --files "${files[@]}"
+fi
+cd tests
+exec lua5.1 run.lua "$@"

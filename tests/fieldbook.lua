@@ -1,4 +1,6 @@
 return function(t)
+    t.window()
+    t.open()
     local ns, M, check, click = t.ns, t.M, t.check, t.click
     local W, S, D, lfg = ns.Window, ns.Settings, ns.Detail, M.lfg
     local f = W.Frame()

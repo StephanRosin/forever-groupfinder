@@ -25,8 +25,8 @@ fi
 [ -z "$(git -C "$HERE" status --porcelain)" ] || { echo "uncommitted changes: commit first" >&2; exit 1; }
 # Never upload a build whose tests fail.
 LOG="$(mktemp)"
-if ! "$HERE/tests/run" > "$LOG" 2>&1; then
-    tail -5 "$LOG" >&2
+if ! "$HERE/tests/run" --all > "$LOG" 2>&1; then
+    cat "$LOG" >&2
     echo "tests failed: nothing uploaded" >&2
     exit 1
 fi

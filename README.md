@@ -77,7 +77,17 @@ Then `/reload` or restart the game.
 | `tools/package` | builds `dist/ForeverGroupFinder-<version>.zip` |
 | `tools/release <release\|beta\|alpha> "<changelog>"` | runs the tests, packages and uploads to CurseForge (token from `$CURSEFORGE_TOKEN` or `~/.config/curseforge-token`) |
 
-Bump `## Version` in the TOC before a release.
+Run `tests/run --changed` to select groups for staged, unstaged and new files
+since HEAD. Use `tests/run --changed origin/main` to include local commits.
+The mapping in `tests/changed.lua` skips documentation and runs every group
+for shared or unknown code. Each group starts in a fresh mock client.
+
+Use `tests/run --list` to see the groups. For example, `tests/run fieldbook`
+checks Fieldbook and `tests/run listing listing-ui` checks listing logic and UI.
+`tests/run` and `tests/run --all` run the full suite. Releases always run it.
+
+Before a release, bump `## Version` in the TOC and the expected version in
+`tests/core.lua`.
 
 ## License note
 

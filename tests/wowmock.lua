@@ -2,6 +2,13 @@
 local M = { frames = {}, byName = {}, chat = {}, timers = {}, fontStrings = {}, popups = {}, registered = {},
             calls = {}, menus = {} }
 
+-- Events the client knows: registering any other name throws, as in the game.
+M.validEvents = { ADDON_LOADED = true, PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true,
+    PLAYER_REGEN_ENABLED = true, PLAYER_REGEN_DISABLED = true, PLAYER_LEVEL_UP = true,
+    LFG_LIST_SEARCH_RESULTS_RECEIVED = true, LFG_LIST_SEARCH_RESULT_UPDATED = true, LFG_LIST_SEARCH_FAILED = true,
+    LFG_LIST_ACTIVE_ENTRY_UPDATE = true, LFG_LIST_AVAILABILITY_UPDATE = true, LFG_LIST_ENTRY_EXPIRED_TIMEOUT = true,
+    LFG_LIST_ENTRY_EXPIRED_TOO_MANY_PLAYERS = true, LFG_LIST_SHOW_SEARCH = true, LOADING_SCREEN_DISABLED = true }
+
 local function record(name, ...) M.calls[#M.calls + 1] = { name, ... } end
 M.record = record
 

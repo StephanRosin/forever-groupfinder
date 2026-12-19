@@ -1,6 +1,6 @@
 -- Opening All in a party with 87 groups and 100 players used to create
 -- every widget and then lay out the whole window for every result update.
-return function(t)
+local function exercise(t)
     local ns, M, result, member, check = t.ns, t.M, t.result, t.member, t.check
     local W, lfg = ns.Window, M.lfg
     local f, saved = W.Frame(), { lfg.results, lfg.members, lfg.counts }
@@ -86,4 +86,13 @@ return function(t)
     W.SetView("ALL")
     ns.Settings.ResetProfile()
     ns.Settings.Set("layout", "SIDEBAR")
+end
+
+return function(t)
+    t.window()
+    t.open()
+    for _, layout in ipairs({ "SIDEBAR", "FIELDBOOK" }) do
+        t.layout = layout
+        exercise(t)
+    end
 end

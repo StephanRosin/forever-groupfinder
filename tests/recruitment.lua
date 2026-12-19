@@ -1,4 +1,6 @@
 return function(t)
+    t.window()
+    t.open()
     local ns, M, check, result, member, click = t.ns, t.M, t.check, t.result, t.member, t.click
     local W, D, R, S, lfg = ns.Window, ns.Detail, ns.Ratings, ns.Settings, M.lfg
     local f, oldMap = W.Frame(), C_Map
