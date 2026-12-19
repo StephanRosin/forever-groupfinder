@@ -990,9 +990,10 @@ local function playerActions(row, entry, width, y)
     row.whisper:SetLabel(L.MENU_WHISPER)
     local right = width - PAD
     local arrow = row.templates
+    local muted = ns.Layouts.Fieldbook() or ns.Window.View() == "ALL"
     arrow:SetShown(width >= 720)
     if arrow:IsShown() then
-        arrow.muted = ns.Window.View() == "ALL"
+        arrow.muted = muted
         arrow:SetOff(not usable, entry.delisted and L.DELISTED or L.UNKNOWN_PLAYER)
         arrow.icon:ClearAllPoints()
         arrow.icon:SetPoint("CENTER", arrow, "CENTER")
@@ -1007,7 +1008,7 @@ local function playerActions(row, entry, width, y)
         right = right - ACTION_W
         b:ClearAllPoints()
         b:SetPoint("LEFT", row, "LEFT", right, y)
-        b.muted = ns.Window.View() == "ALL"
+        b.muted = muted
         b:SetOff(not usable, entry.delisted and L.DELISTED or L.UNKNOWN_PLAYER)
         b:Show()
         right = right - PAD
@@ -1034,6 +1035,21 @@ local function playerClass(row, member, x, center)
     row.class:ClearAllPoints()
     row.class:SetPoint("LEFT", row, "LEFT", x, center)
     return x + size + PAD
+end
+
+-- The Fieldbook target is already visible above the list. Only suppress
+-- a confirmed match, never another goal while a search is in progress.
+local function additionalGoals(entry)
+    if not ns.Layouts.Fieldbook() or not entry.target then return nil end
+    local checked = ns.Window.Checked()
+    if next(checked) ~= entry.target or next(checked, entry.target) then return nil end
+    return math.max(0, #entry.activityIDs - 1)
+end
+
+local function goalLabel(entry, extra)
+    if extra == 1 then return L.EXTRA_GOAL end
+    if extra then return extra > 0 and L.EXTRA_GOALS:format(extra) or "" end
+    return (entry.target and Activities.Name(entry.target)) or Rows.ActivityText(entry.activityIDs)
 end
 
 local function recruitRow(row, entry, width, elapsed)
@@ -1072,10 +1088,14 @@ local function recruitRow(row, entry, width, elapsed)
     playerRating(row, entry, math.min(scoreX, x + 4 + row.name:GetStringWidth()), nameY)
     local actionsY = narrow and (-h / 2 + Controls.ButtonHeight() / 2 + 3) or 0
     local right = playerActions(row, entry, width, actionsY)
+    local extraGoals = additionalGoals(entry)
+    local goal = goalLabel(entry, extraGoals)
+    local comment = type(entry.comment) == "string" and strtrim(entry.comment) or ""   -- plain: Finder converted the row
     local areaX = narrow and x or scoreX + SCORE_W + 12
     -- Reserve room for the destination before expanding the location column.
     local space = right - AGE_W - areaX - 2 * PAD
-    local areaW = narrow and (scoreX - x - 4) or math.min(196, math.max(90, space - 100))
+    local goalWidth = extraGoals and 138 or 100
+    local areaW = narrow and (scoreX - x - 4) or math.min(196, math.max(90, space - goalWidth))
     local areaY = y - ((narrow or entry.destination) and gap or 0)
     place(row.pin, areaX, areaY)
     place(row.area, areaX + 16, areaY, areaW - 16)
@@ -1083,7 +1103,10 @@ local function recruitRow(row, entry, width, elapsed)
     Controls.Color(row.area, entry.destination and Controls.GREEN or Controls.TEXT)
     Controls.Restyle(row.zone, entry.destination and Controls.GREEN or Controls.DIM)
     if entry.destination and not narrow then
-        row.zone:SetText(entry.inDungeon and insideLabel(entry) or L.ZONE_MATCH:format(ns.Abbrev.For(Activities.Info(entry.destination))))
+        local zone = L.ENTRANCE_ZONE
+        if entry.inDungeon then zone = insideLabel(entry)
+        elseif not extraGoals then zone = L.ZONE_MATCH:format(ns.Abbrev.For(Activities.Info(entry.destination))) end
+        row.zone:SetText(zone)
     end
     if narrow then
         row.zone:Hide()
@@ -1096,10 +1119,15 @@ local function recruitRow(row, entry, width, elapsed)
         row.comment:Hide()
         local extra = scoreX + SCORE_W + PAD
         if width - extra > 84 then
-            row.style:SetJustifyH("LEFT")
-            row.style:SetText((entry.target and Activities.Name(entry.target)) or Rows.ActivityText(entry.activityIDs))
-            Controls.Restyle(row.style, Controls.ACCENT)
-            place(row.style, extra, y, width - extra - PAD)
+            if goal ~= "" then
+                row.style:SetJustifyH("LEFT")
+                row.style:SetText(goal)
+                Controls.Restyle(row.style, Controls.ACCENT)
+                place(row.style, extra, y, width - extra - PAD)
+            elseif comment ~= "" then
+                row.comment:SetText(comment)
+                place(row.comment, extra, y, width - extra - PAD)
+            end
         end
     else
         if entry.destination then place(row.zone, areaX, gap, areaW) else row.zone:Hide() end
@@ -1108,17 +1136,21 @@ local function recruitRow(row, entry, width, elapsed)
         row.note:SetShown(note ~= nil)
         local extra = areaX + areaW + PAD
         local available = right - extra - AGE_W - PAD
-        local comment = type(entry.comment) == "string" and strtrim(entry.comment) or ""   -- plain: Finder converted the row
         row.comment:Hide()
         if available >= 60 then
             local hasComment = comment ~= ""   -- plain: trimmed string
-            row.style:SetJustifyH("LEFT")
-            row.style:SetText((entry.target and Activities.Name(entry.target)) or Rows.ActivityText(entry.activityIDs))
-            Controls.Restyle(row.style, Controls.ACCENT)
-            place(row.style, extra, hasComment and gap or 0, available)
+            if goal ~= "" then
+                row.style:SetJustifyH("LEFT")
+                row.style:SetText(goal)
+                Controls.Restyle(row.style, Controls.ACCENT)
+                place(row.style, extra, hasComment and gap or 0, available)
+            end
             if hasComment then
                 row.comment:SetText(comment)
-                place(row.comment, extra, -gap, available)
+                local wrap = goal == "" and h >= 2 * (S("commentSize") + 3)
+                row.comment:SetWordWrap(wrap)
+                row.comment:SetMaxLines(wrap and 2 or 1)
+                place(row.comment, extra, goal ~= "" and -gap or 0, available)
             end
         end
     end
@@ -1133,6 +1165,8 @@ end
 
 local function layoutPlayer(row, entry, width, elapsed)
     for _, fs in ipairs({ row.name, row.level, row.area, row.more, row.comment, row.age }) do Controls.Restyle(fs) end
+    row.comment:SetWordWrap(false)
+    row.comment:SetMaxLines(1)
     if not compact(width) then return recruitRow(row, entry, width, elapsed) end
     local h = Rows.PlayerHeight(width)
     row:SetSize(width, h)
@@ -1193,8 +1227,23 @@ local function layoutPlayer(row, entry, width, elapsed)
     local bw = right - bx
     -- The comment after the chips on line 2 while room remains (cut off
     -- with "..."), else only in the tooltip.
-    local used2 = layoutChips(row, entry, bx, top, bottom, bw)
-    used2 = used2 or 0
+    local extra = additionalGoals(entry)
+    row.more:SetWidth(0)
+    local used2 = 0
+    if extra then
+        for _, chip in ipairs(row.chips) do chip:Hide() end
+        row.shownChips, row.chipLines = 0, 0
+        row.more:ClearAllPoints()
+        row.more:SetPoint("LEFT", row, "LEFT", bx, 0)
+        row.more:SetText(goalLabel(entry, extra))
+        row.more:SetShown(extra > 0)
+        if extra > 0 then
+            used2 = math.min(bw, row.more:GetStringWidth() + PAD)
+            row.more:SetWidth(math.max(1, used2 - PAD))
+        end
+    else
+        used2 = layoutChips(row, entry, bx, top, bottom, bw) or 0
+    end
     local roomLeft = bw - used2
     row.comment:ClearAllPoints()
     local comment = type(entry.comment) == "string" and strtrim(entry.comment) or ""   -- plain: Finder converted the row

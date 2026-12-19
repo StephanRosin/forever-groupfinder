@@ -18,6 +18,9 @@ return function(t)
     M.Fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
     check("book: all categories visible", #f.book.tabs, 5)
     check("book: independent size", f:GetWidth(), 1000)
+    check("book: choosing a role is not signing up", f.queue.label:GetText(), "My role")
+    check("book: prominent primary action", f.fold.solid ~= nil and f.fold:GetHeight() >= 30 and f.fold:GetWidth() >= 164, true)
+    check("book: creation opens an editor", f.fold.label:GetText(), "+ Create listing …")
     check("book: queue and room visible", f.queue:IsVisible() and f.filters.chips.room:IsVisible(), true)
     check("book: advanced filters start closed", f.filters:IsVisible(), false)
     local function searchClick(b, cat, target)
@@ -53,7 +56,12 @@ return function(t)
     check("book: reachable members", f.inline.members[1]:IsVisible(), true)
     check("book: aligned member height", f.inline.members[1]:GetHeight(), math.max(20, S.Get("commentSize") + 6))
     check("book: uniform detail text", f.inline.texts[1].styleName, "comment")
-    check("book: icon for whisper", f.inline.whisper.icon:IsShown() and not f.inline.whisper.label:IsShown(), true)
+    check("book: clear contact action", f.inline.whisper.icon:IsShown() and f.inline.whisper.label:GetText(), "Whisper")
+    check("book: only contact actions beside More", #f.inline.buttons, 2)
+    click(f.inline.header.more)
+    for _, label in ipairs({ ns.L.MENU_MARK_SEEN, ns.L.MENU_HIDE, ns.L.MENU_IGNORE }) do
+        check("book: retained action " .. label, M.MenuFind(M.LastMenu(), label) ~= nil, true)
+    end
     check("book: space before players", f.list.plan[3].top >= f.list.plan[2].bottom + f.inline:GetHeight(), true)
     W.ToggleSection(101)
     check("book: folding clears inline target", D.OpenID(), nil)
@@ -63,8 +71,56 @@ return function(t)
     check("book: player view clears group", f.inline:IsShown(), false)
     click(f.views.ALL)
     click(f.fold)
+    check("book: collapse is secondary", f.fold.solid, nil)
     check("book: form below list", f.listing:IsVisible() and f.listing._points.TOPLEFT[4] < f.rule._points.TOPLEFT[4], true)
     click(f.fold)
+    do
+        local oldLeader, oldCount, oldRoles = UnitIsGroupLeader, GetNumGroupMembers, UnitGroupRolesAssigned
+        local oldGroup, oldRaid = M.state.group, IsInRaid
+        UnitIsGroupLeader = function() return true end
+        GetNumGroupMembers = function() return 3 end
+        UnitGroupRolesAssigned = function(unit) return unit == "player" and "TANK" or "DAMAGER" end
+        IsInRaid = function() return false end
+        M.state.group = true
+        t.result(6, "Medic", { t.member("Medic", "PRIEST", 60, "Town", { healer = true }) }, { activityIDs = { 101 } })
+        t.result(7, "Mage", { t.member("Mage", "MAGE") }, { activityIDs = { 101, 102 } })
+        M.Fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+        local buttons = f.book.vacancies
+        local searches, myRole = #lfg.searches, ns.Roles.Text()
+        check("book: only actual vacancies", buttons.healer:IsVisible() and buttons.dps:IsVisible() and not buttons.tank:IsShown(), true)
+        local function candidate(id)
+            for _, widget in ipairs(f.pool.used) do
+                if widget.entry and widget.entry.id == id then return widget end
+            end
+        end
+        check("book: omit repeated chip", candidate(6).shownChips, 0)
+        check("book: count additional targets", candidate(7).more:GetText(), "+1 goal")
+        click(buttons.healer)
+        check("book: vacancy opens players", W.View(), "PLAYER")
+        check("book: role selection", buttons.healer.on and W.RoleFilter(), "healer")
+        check("book: matching players", #W.Built().players, 1)
+        check("book: no repeated goal", candidate(6).style:IsShown(), false)
+        check("book: comment can wrap", candidate(6).comment._maxLines, 2)
+        check("book: centered comment", candidate(6).comment._points.LEFT[4], 0)
+        click(buttons.dps)
+        check("book: switch missing role", W.Built().players[1].leader, "Mage")
+        check("book: count in player view", candidate(7).style:GetText(), "+1 goal")
+        click(buttons.dps)
+        check("book: clear vacancy filter", W.RoleFilter(), nil)
+        check("book: all candidates again", #W.Built().players, 2)
+        check("book: filter is local", #lfg.searches, searches)
+        check("book: own role untouched", ns.Roles.Text(), myRole)
+        W.SetCheckedList({ 101, 102 })
+        W.Rebuild()
+        check("book: multiple goals show target", candidate(6).style:GetText(), "Goal 2")
+        W.SetCheckedList({ 101 })
+        UnitGroupRolesAssigned = function() return "NONE" end
+        W.Rebuild()
+        check("book: no shortcuts for unassigned roles", buttons.healer:IsShown() or buttons.dps:IsShown(), false)
+        UnitIsGroupLeader, GetNumGroupMembers, UnitGroupRolesAssigned = oldLeader, oldCount, oldRoles
+        M.state.group, IsInRaid = oldGroup, oldRaid
+        click(f.views.ALL)
+    end
     check("book: no change to listing", #lfg.creates + #lfg.updates + lfg.removed, before)
     lfg.cats, lfg.activities, lfg.results, lfg.members, lfg.counts = unpack(saved)
     W.SetCheckedList(ids)
@@ -72,6 +128,7 @@ return function(t)
     S.ResetProfile()
     S.Set("layout", "SIDEBAR")
     M.Fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+    check("book: footer style stays in Fieldbook", f.fold.solid, nil)
     check("book: tabs disappear on switch", f.book:IsShown(), false)
     check("book: filters visible in sidebar", f.filters:IsVisible(), true)
 end

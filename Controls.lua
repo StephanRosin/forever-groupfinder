@@ -36,6 +36,10 @@ function Controls.Restyle(fs, color)
     local style = Settings.TextStyle(fs.styleName)
     if color then style.color = color end
     if fs.sizeKey then style.size = Settings.Get(fs.sizeKey) end
+    if fs.onSolid then
+        style.size = style.size + 1
+        style.flag = ""
+    end
     Media.ApplyText(fs, style)
 end
 
@@ -77,6 +81,20 @@ local MUTED_EDGE = { 0.29, 0.30, 0.32 }
 local function paintButton(b)
     local hover = b.hover and not b.off
     local accent = Controls.SearchAccent
+    if b.solid then
+        local fill = b.solid
+        local r, g, blue = fill[1], fill[2], fill[3]
+        local surface = CreateColor(r, g, blue, 1)
+        b.bg:SetGradient("VERTICAL", surface, surface)
+        Controls.PaintOutline(b.edges, hover and Controls.TEXT or accent or Controls.GOLD)
+        Controls.Color(b.label, fill.ink)
+        b:SetAlpha(b.off and Controls.DISABLED_ALPHA or 1)
+        return
+    end
+    if accent and b.muted and b.icon then
+        local c = hover and accent or Controls.TEXT
+        b.icon:SetVertexColor(c[1], c[2], c[3])
+    end
     if accent and not (b.muted and not hover) then
         local active = b.on or b.primary or hover
         local strength = active and 0.90 or 0.38
@@ -144,7 +162,7 @@ function Controls.Resize(b)
     if b.icon then b.icon:SetSize(icon, icon) end
     if b.iconName then Controls.PaintIcon(b) end
     if b.Fit and b.fitted then b:Fit() end
-    if b.edges and b.searchAccent ~= Controls.SearchAccent then
+    if b.edges and (b.solid or b.muted or b.searchAccent ~= Controls.SearchAccent) then
         b.searchAccent = Controls.SearchAccent
         paintButton(b)
     end

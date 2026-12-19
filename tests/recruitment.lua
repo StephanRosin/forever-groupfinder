@@ -48,7 +48,7 @@ return function(t)
         UnitGetAvailableRoles = function() return false, true, true end
         ns.Roles.Set({ healer = true })
         W.SetRoleFilter("healer")
-        check("solo queue directly in All", q:IsVisible() and q.label:GetText(), "Queue as")
+        check("solo queue directly in All", q:IsVisible() and q.label:GetText(), "My role")
         check("only playable roles and Any", q.healer:IsShown() and q.dps:IsShown() and q.any:IsShown() and not q.tank:IsShown(), true)
         check("preselected healer", q.healer.mark:GetChecked(), true)
         click(q.dps)

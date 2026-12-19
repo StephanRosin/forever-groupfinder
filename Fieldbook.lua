@@ -23,11 +23,30 @@ end
 
 -- Keep the theme's hue. Dark header inks (e.g. paper) need more light
 -- against the dark surface used for search controls in all layouts.
-function Book.Accent()
+local function themeColor()
     local tones = ns.Themes.IconTones()
-    local c = tones and tones.on or ns.Themes.Accent() or S("headerColor")
+    return tones and tones.on or ns.Themes.Accent() or S("headerColor")
+end
+
+function Book.Accent()
+    local c = themeColor()
     local lift = math.max(0, 0.64 - (0.3 * c[1] + 0.6 * c[2] + 0.1 * c[3]))
     return { math.min(1, c[1] + lift), math.min(1, c[2] + lift), math.min(1, c[3] + lift) }
+end
+
+-- Keep dark text on light fills and white text on saturated dark ones.
+local function linear(channel)
+    if channel <= 0.04045 then return channel / 12.92 end
+    return ((channel + 0.055) / 1.055) ^ 2.4
+end
+
+local function listingColor()
+    local c = themeColor()
+    if math.max(c[1], c[2], c[3]) < 0.6 then c = C.SearchAccent end
+    local fill = { c[1] * 0.92, c[2] * 0.92, c[3] * 0.92 }
+    local lum = 0.2126 * linear(fill[1]) + 0.7152 * linear(fill[2]) + 0.0722 * linear(fill[3])
+    fill.ink = lum > 0.179 and { 0, 0, 0 } or { 1, 1, 1 }
+    return fill
 end
 
 local function tab(parent, index)
@@ -69,6 +88,19 @@ function Book.Create(f)
     book.need = C.Text(book, "small")
     book.need.sizeKey = "buttonTextSize"
     book.need:SetJustifyH("RIGHT")
+    book.vacancies = {}
+    for _, key in ipairs(ns.Roles.KEYS) do
+        local b = C.Chip(book, {
+            iconTexture = ns.Rows.RoleTexture(ns.Roles.ID[key]),
+            onClick = function() ns.Window.FindPlayers(key) end,
+            tip = function(self)
+                if self.on then return L.TIP_RESET_ROLE end
+                return L.TIP_FIND_ROLE:format(L[ns.Roles.LABEL[key]])
+            end,
+        })
+        b:RegisterForClicks("LeftButtonUp")
+        book.vacancies[key] = b
+    end
     book.filters = C.Chip(book, { icon = "Filter", tip = function() return L.BOOK_FILTERS end, onClick = function()
         book.expanded = not book.expanded
         if not book.expanded then f.filters.text:ClearFocus() end
@@ -110,6 +142,42 @@ local function categories(book, width, y, accent)
     return y + h + GAP
 end
 
+-- Reserve the whole line below the target when the role buttons do not fit.
+local function vacancies(book, solo, x, y, space, width, h)
+    local text, missing
+    if not solo then text, missing = ns.ListingPanel.LeaderText() end
+    book.need:SetShown(text ~= nil)
+    local total = 0
+    for _, key in ipairs(ns.Roles.KEYS) do
+        local b = book.vacancies[key]
+        local n = missing and missing[ns.Roles.ID[key]] or 0
+        b:SetShown(n > 0)
+        if n > 0 then
+            b:SetLabel(L.MISSING_ROLE:format(n, L[ns.Roles.LABEL[key]]))
+            b:SetOn(ns.Window.View() == "PLAYER" and ns.Window.RoleFilter() == key)
+            local size = math.min(18, C.ChipHeight() - 3)
+            b.icon:SetSize(size, size)
+            total = total + b:Fit() + GAP
+        end
+    end
+    if not text then return false end
+    C.Restyle(book.need, C.TEXT)
+    book.need:SetText(missing and L.MISSING_LABEL or text)
+    book.need:SetWidth(0)
+    local wrap = book.need:GetStringWidth() + total > space
+    if wrap then x, y, space = PAD, y + h + GAP, width end
+    place(book.need, book, x, y, space - total, h)
+    x = x + space - total
+    for _, key in ipairs(ns.Roles.KEYS) do
+        local b = book.vacancies[key]
+        if b:IsShown() then
+            place(b, book, x + GAP, y + math.floor((h - b:GetHeight()) / 2))
+            x = x + GAP + b:GetWidth()
+        end
+    end
+    return wrap
+end
+
 local function target(f, width, y, queueRow, accent)
     local a, book, search = f.activity, f.book, f.refresh
     local h = math.max(C.ButtonHeight() + 6, S("activitySize") + 8, C.ChipHeight())
@@ -123,18 +191,9 @@ local function target(f, width, y, queueRow, accent)
     place(a, f, PAD, y, aw, h)
     place(search, f, PAD + width - search:GetWidth(), y + math.floor((h - search:GetHeight()) / 2))
     local space = rest - aw - GAP
-    local need = not solo and ns.ListingPanel.LeaderText()
-    book.need:SetShown(need and true or false)
-    if need then
-        C.Restyle(book.need, C.TEXT)
-        book.need:SetText(need)
-        book.need:SetWidth(0)
-        if book.need:GetStringWidth() > space - GAP then
-            place(book.need, book, PAD, y + h + GAP, width, h)
-            f.queue:Hide()
-            return y + 2 * (h + GAP)
-        end
-        place(book.need, book, PAD + aw + GAP, y, space - GAP, h)
+    if vacancies(book, solo, PAD + aw + GAP, y, space - GAP, width, h) then
+        f.queue:Hide()
+        return y + 2 * (h + GAP)
     end
     if queue then
         local qh = math.max(C.ChipHeight(), S("buttonTextSize") + 4)
@@ -234,10 +293,16 @@ function Book.Arrange(f, width, height, top, queueRow)
         y = y + leaderH + GAP
     end
     local create = f.folded and f.listing.pill.kind == "NONE"
-    f.fold:SetLabel((f.folded and "+ " or "– ") .. (create and L.CREATE_LISTING or L.MY_LISTING))
-    f.fold.primary = create
+    f.fold.solid = create and listingColor() or nil
+    f.fold.label.onSolid = create
+    f.fold:SetLabel((f.folded and "+ " or "– ") .. (create and (L.CREATE_LISTING .. " …") or L.MY_LISTING))
+    C.Resize(f.fold)
     f.fold:SetOn(not f.folded)
     f.fold:Fit()
+    if create then
+        f.fold:SetHeight(math.max(30, C.ButtonHeight(), S("buttonTextSize") + 10))
+        f.fold:SetWidth(math.max(164, f.fold:GetWidth() + 18))
+    end
     local footH = math.max(26, f.fold:GetHeight(), 2 * S("smallSize") + 4)
     local footer = footH + 2 * PAD + (f.folded and 0 or listingH + GAP)
     local rowH = math.max(S("rowHeight"), ns.Rows.PlayerHeight(inner))
@@ -249,7 +314,8 @@ function Book.Arrange(f, width, height, top, queueRow)
     local bottom = actual - footer
     place(f.rule, f, 0, bottom, width, 1)
     place(f.fold, f, width - PAD - f.fold:GetWidth(), bottom + PAD + math.floor((footH - f.fold:GetHeight()) / 2))
-    place(f.summary, f, PAD, bottom + PAD, inner - f.fold:GetWidth() - GAP, footH)
+    f.summary:SetJustifyH("RIGHT")
+    place(f.summary, f, PAD, bottom + PAD, inner - f.fold:GetWidth() - 2 * GAP, footH)
     Book.Summary(f)
     f.listing:SetShown(not f.folded)
     if not f.folded then place(f.listing, f, PAD, bottom + PAD + footH + GAP, inner, listingH) end

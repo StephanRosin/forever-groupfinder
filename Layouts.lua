@@ -351,7 +351,9 @@ function Layouts.Arrange(f, width, height, top)
         return
     end
     f.filters:Show()
-    f.fold.primary = false
+    f.fold.solid, f.fold.label.onSolid = nil, nil
+    Controls.Resize(f.fold)
+    f.summary:SetJustifyH("LEFT")
     f.summary:SetHeight(0)
     f.activity.label.styleName, f.activity.label.sizeKey = "small", "buttonTextSize"
     f.activity.label:SetWidth(0)

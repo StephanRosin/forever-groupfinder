@@ -73,7 +73,8 @@ function Panel.LeaderText()
         if n and n > 0 then parts[#parts + 1] = L.MISSING_ROLE:format(n, L["ROLE_" .. role]) end
     end
     if #parts == 0 then return L.LEADER_COMPLETE end
-    return L.LEADER_MISSING:format(table.concat(parts, ", "))
+    -- Only offer role shortcuts when the actual vacancies are known.
+    return L.LEADER_MISSING:format(table.concat(parts, ", ")), missing
 end
 
 -- Click paths --------------------------------------------------------------------------------

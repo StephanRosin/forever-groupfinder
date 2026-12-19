@@ -327,9 +327,14 @@ local function updateButtons(host)
     local unavailable = leader == nil or row.delisted or row.own
     host.whisper:SetOff(unavailable, row.delisted and L.DELISTED or L.UNKNOWN_PLAYER)
     host.template:SetOff(unavailable, row.delisted and L.DELISTED or L.UNKNOWN_PLAYER)
-    host.ignore:SetOff(leader == nil, L.UNKNOWN_PLAYER)
-    host.seen:SetOn(row.seen == true)
+    if not host.inline then
+        host.ignore:SetOff(leader == nil, L.UNKNOWN_PLAYER)
+        host.seen:SetOn(row.seen == true)
+    end
     for _, b in ipairs(host.buttons) do b:SetLabel(L[b.labelKey]) end
+    if host.inline then
+        host.whisper:SetWidth(math.ceil(host.whisper.label:GetStringWidth()) + 36)
+    end
 end
 
 -- Two rows at the host's foot: Whisper, Template / Seen, Hide, Ignore (no
@@ -350,11 +355,9 @@ local function layoutButtons(host, width)
     end
 end
 
-local ACTION_ICONS = { DETAIL_WHISPER = "Whisper", DETAIL_TEMPLATE = "ChevronDown",
-    DETAIL_SEEN = "Seen", MENU_HIDE = "Hidden", DETAIL_IGNORE = "Block" }
 local function button(host, labelKey, tipKey, onClick, icon)
-    if host.inline then icon = ACTION_ICONS[labelKey] end
-    local b = Controls.Button(host, { text = L[labelKey], icon = icon, iconOnly = host.inline, onClick = onClick,
+    if host.inline and labelKey == "DETAIL_WHISPER" then icon = "Whisper" end
+    local b = Controls.Button(host, { text = L[labelKey], icon = icon, iconOnly = host.inline and labelKey == "DETAIL_TEMPLATE", onClick = onClick,
         tip = function() return L[tipKey] end })
     b.labelKey = labelKey
     host.buttons[#host.buttons + 1] = b
@@ -372,6 +375,8 @@ local function buildContent(host, top)
         local row = current
         if row then ns.Menu.Open(self, function(root) ns.Menu.AddWhisperTemplates(root, row) end) end
     end, "ChevronDown")
+    -- The inline header already offers these actions in its More menu.
+    if host.inline then return end
     host.seen = button(host, "DETAIL_SEEN", "TIP_DETAIL_SEEN", function() Detail.MarkSeen() end)
     host.hide = button(host, "MENU_HIDE", "TIP_DETAIL_HIDE", function() Detail.HideGroup() end)
     host.ignore = button(host, "DETAIL_IGNORE", "TIP_DETAIL_IGNORE", function() Detail.Ignore() end)
@@ -560,6 +565,11 @@ end
 function Detail.CreateInline(parent)
     inline = embedded(parent, nil, true)
     inline.whisper.primary = true
+    inline.template:SetWidth(22)
+    inline.template:SetPoint("RIGHT", inline.header.more, "LEFT", -GAP, 0)
+    inline.whisper:SetPoint("RIGHT", inline.template, "LEFT", -1, 0)
+    inline.whisper.label:ClearAllPoints()
+    inline.whisper.label:SetPoint("CENTER", 10, 0)
     inline.header.title.styleName = "comment"
     inline.header.title.sizeKey = "buttonTextSize"
     inline.header.title:ClearAllPoints()
@@ -599,15 +609,8 @@ function Detail.LayoutInline(width, top)
     h.body:SetPoint("TOPLEFT", h.header, "BOTTOMLEFT", 0, 0)
     h.body:SetSize(width - 2 * PAD, bodyH)
     h.body.viewHeight = bodyH
-    local nextButton = h.header.more
-    for i = #h.buttons, 1, -1 do
-        local b = h.buttons[i]
-        b:ClearAllPoints()
-        b:SetPoint("RIGHT", nextButton, "LEFT", b == h.whisper and -1 or -GAP, 0)
-        b:SetWidth(b == h.template and 22 or 32)
-        if b == h.template then b.icon:SetSize(12, 12) end
-        nextButton = b
-    end
+    h.template.icon:SetSize(12, 12)
+    h.whisper.icon:SetSize(16, 16)
     h:Show()
     Detail.Refresh()
     return total

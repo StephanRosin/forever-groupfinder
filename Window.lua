@@ -66,6 +66,18 @@ function Window.SetRoleFilter(role)
     Window.Rebuild()
 end
 
+-- A vacancy opens the filtered player list in a single rebuild.
+function Window.FindPlayers(role)
+    if view == "PLAYER" then
+        if roleFilter == role then role = nil end
+        roleFilter = role
+        resetList()
+    else
+        roleFilter = role
+        Window.SetView("PLAYER")
+    end
+end
+
 function Window.SetRecruitSort(mode)
     recruitSort[view] = mode
     Window.Rebuild()
