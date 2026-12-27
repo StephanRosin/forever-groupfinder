@@ -52,6 +52,9 @@ Then `/reload` or restart the game.
 - **Filters** include room for your role, level, language, playstyle and text.
 - **My listing** lets you choose activities, roles and playstyle, edit your
   comment, update or remove the entry and extend it before it expires.
+- **Raid listings** show up to 40 aligned slots or a role summary in narrow
+  windows. Expand a raid in Fieldbook to scroll through the entire roster
+  with the results list. Matching open slots are grouped together.
 - **Group details** show members and free slots. The action menu lets you
   mark a listing as seen, hide it or ignore the leader.
 - **Report player** opens Blizzard's report dialog for the selected listing.
