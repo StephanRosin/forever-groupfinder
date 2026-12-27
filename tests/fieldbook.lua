@@ -29,6 +29,27 @@ local function raidRosters(t)
         check("roster fits expansion " .. size, last and -last._points.TOPLEFT[4] + last:GetHeight() <= detail.body:GetHeight(), true)
         check("next section below roster " .. size, list.plan[3].top >= list.plan[2].bottom + detail:GetHeight(), true)
     end
+    -- At the default mock width even 40/40 fits the minimum count column.
+    -- Use a wider font to catch shifts between 9 and 10 occupied places.
+    for _, size in ipairs({ 20, 40 }) do
+        local row = list.plan[2].widget
+        local measure = row.count.GetStringWidth
+        row.count.GetStringWidth = function(self) return #self:GetText() * 8 end
+        local function positions(n, comment, stars)
+            local entry = { kind = "GROUP", activityIDs = { 200 + size }, numMembers = n,
+                members = {}, comment = comment, stars = stars }
+            ns.Rows.Layout(row, entry, f.listWidth, 0)
+            return row.strip._points.TOPLEFT[3], row.strip:GetWidth(), row.comment._points.LEFT[3]
+        end
+        local x, width, commentX = positions(10, "Ready")
+        local singleX, _, singleCommentX = positions(9, "Ready")
+        check("aligned icons across 9 and 10 in " .. size, singleX, x)
+        check("aligned comments across 9 and 10 in " .. size, singleCommentX, commentX)
+        check("empty comment keeps strip width in " .. size, select(2, positions(10, "")), width)
+        check("rating keeps strip width in " .. size, select(2, positions(10, "Ready", 4)), width)
+        row.count.GetStringWidth = measure
+        W.RenderList()
+    end
     local full = list.plan[2].widget
     ns.Rows.Layout(full, full.entry, 500, 0)
     check("narrow raid: no partial strip", full.strip:IsShown(), false)

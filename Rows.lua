@@ -674,9 +674,9 @@ local function layoutSquares(row, entry, x, right)
     local slots = Rows.Slots(entry)
     local columns = math.max(Rows.PARTY_SIZE, #slots)
     local room = right - x - RATING_RESERVE
-    if columns > Rows.PARTY_SIZE and type(entry.comment) == "string" and entry.comment ~= "" then
-        -- Shrink raid icons for a comment only if the full strip still fits.
-        local withComment = right - x - COMMENT_RESERVE - (entry.stars and RATING_RESERVE or 0)
+    if columns > Rows.PARTY_SIZE then
+        -- Equal-sized raids share a grid, even with different comments or ratings.
+        local withComment = right - x - COMMENT_RESERVE
         if withComment >= columns * (MIN_SQUARE + SQUARE_GAP) then room = withComment end
     end
     local fit = math.floor(room / columns) - SQUARE_GAP
@@ -800,9 +800,14 @@ local function layoutGroup(row, entry, width, elapsed)
     row.count:ClearAllPoints()
     row.count:SetPoint("LEFT", row, "LEFT", x, 0)
     row.count:SetWidth(0)
-    row.count:SetText(facts.max > 0 and L.MEMBER_COUNT:format(facts.count, facts.max) or tostring(facts.count))
+    -- Measure the same two-digit fraction for every raid in the active font.
+    local raid = math.max(facts.max, facts.count) > Rows.PARTY_SIZE
+    local label = facts.max > 0 and L.MEMBER_COUNT:format(facts.count, facts.max) or tostring(facts.count)
+    row.count:SetJustifyH(raid and "RIGHT" or "LEFT")
+    row.count:SetText(raid and L.MEMBER_COUNT:format(MAX_SLOTS, MAX_SLOTS) or label)
     local countW = math.max(COUNT_W, math.ceil(row.count:GetStringWidth()))
     row.count:SetWidth(countW)
+    if raid then row.count:SetText(label) end
     x = x + countW + PAD
     local right = width - AGE_W - PAD
     x = x + layoutSquares(row, entry, x, right)
