@@ -61,6 +61,26 @@ function Activities.Name(id)
     return a and a.name or nil   -- plain: our own cache entry
 end
 
+-- Raid search only. Some activities omit the instance map, so also
+-- recognise the client names in the addon's supported languages.
+local BARROW, HYJAL = 3052, 2981
+local raidNames = {
+    ["The Barrow Deeps"] = BARROW, ["Barrow Deeps"] = BARROW, ["Die Tiefengrabhügel"] = BARROW,
+    ["Cavernas del Túmulo"] = BARROW, ["Les profondeurs des Saisons"] = BARROW,
+    ["Hyjal Summit"] = HYJAL, ["Hyjalgipfel"] = HYJAL, ["Cima Hyjal"] = HYJAL,
+    ["Sommet d’Hyjal"] = HYJAL, ["Sommet d'Hyjal"] = HYJAL,
+}
+local raidNeeds = {
+    [BARROW] = { size = 10, tanks = 2, healers = 2, maxHealers = 2 },
+    [HYJAL] = { size = 20, tanks = 2, healers = 4, maxHealers = 5 },
+}
+
+function Activities.RaidNeeds(id)
+    local info = Activities.Info(id)
+    if not info or info.categoryID ~= 114 then return nil end
+    return raidNeeds[info.mapID] or raidNeeds[raidNames[info.name]]
+end
+
 -- Blizzard's rule (LFGUtil_GetFilteredActivities): a bound of 0 means "no bound".
 function Activities.Fit(info, level)
     if info.minLevel > 0 and level < info.minLevel then return "HIGH" end

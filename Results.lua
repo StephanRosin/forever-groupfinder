@@ -12,24 +12,74 @@ local Memory = ns.Memory
 local FIT_RANK = { FITS = 0, HIGH = 1, LOW = 2 }
 local NO_FIT = 3
 
--- Room for me: a free place for any of my roles ("TANK", "HEALER", "DAMAGER").
+-- nil means we cannot confirm a vacancy, but should not dim the row.
 local function roomFor(counts, myRoles)
+    local known = #myRoles > 0
     for _, role in ipairs(myRoles) do
         local remaining = counts[role .. "_REMAINING"]
-        if type(remaining) == "number" and remaining > 0 then return true end
+        if type(remaining) ~= "number" then known = false
+        elseif remaining > 0 then return true end
     end
-    return false
+    if known then return false end
 end
 
--- No room for me: the counts name every one of my roles and none has a
--- free place. Unknown counts are not "no room".
-local function noRoomFor(counts, myRoles)
-    if #myRoles == 0 then return false end
-    for _, role in ipairs(myRoles) do
-        local remaining = counts[role .. "_REMAINING"]
-        if type(remaining) ~= "number" or remaining > 0 then return false end
+-- Use the activity under which this result appears, including when a
+-- group lists several raids and the player checked only one of them.
+local function sectionID(ids, checked)
+    if type(ids) ~= "table" then return nil end
+    if checked and next(checked) then
+        for _, id in ipairs(ids) do
+            if checked[id] then return id end
+        end
     end
-    return true
+    return ids[1]
+end
+
+local function assignedRoles(members, counts, occupied)
+    local have = { TANK = 0, HEALER = 0, DAMAGER = 0 }
+    for _, member in ipairs(members) do
+        local role = member.role
+        if have[role] then have[role] = have[role] + 1 end
+    end
+    if have.TANK + have.HEALER + have.DAMAGER == occupied then return have end
+    -- Individual player info can still be loading when the totals arrive.
+    if type(counts.TANK) == "number" and type(counts.HEALER) == "number" and type(counts.DAMAGER) == "number"
+        and counts.TANK + counts.HEALER + counts.DAMAGER == occupied then return counts end
+end
+
+-- Raids can report "size minus members of this role" for each role.
+-- Trust concrete vacancies when they account for the actual open places.
+-- Otherwise reserve missing tanks and required healers before offering DPS.
+local function groupRoom(result, members, counts, myRoles, checked)
+    if #myRoles == 0 then return nil end
+    local id = sectionID(result.activityIDs, checked)
+    local needs = id and ns.Activities.RaidNeeds(id)   -- plain: Finder converted the activity ids
+    if not needs then return roomFor(counts, myRoles) end
+
+    local occupied = #members
+    if type(result.numMembers) == "number" then occupied = math.max(occupied, result.numMembers) end
+    local open = needs.size - occupied
+    if open <= 0 then return false end
+    local remaining = 0
+    for _, role in pairs(ns.Roles.ID) do
+        local n = counts[role .. "_REMAINING"]
+        if type(n) == "number" and n > 0 then remaining = remaining + n end
+    end
+    if remaining == open then return roomFor(counts, myRoles) end
+
+    local have = assignedRoles(members, counts, occupied)
+    if not have then return nil end
+    local tanks = math.max(0, needs.tanks - have.TANK)
+    local healers = math.max(0, needs.healers - have.HEALER)
+    local fits = {
+        TANK = tanks > 0,
+        HEALER = healers > 0 or (have.HEALER < needs.maxHealers and open > tanks),
+        DAMAGER = open > tanks + healers,
+    }
+    for _, role in ipairs(myRoles) do
+        if fits[role] then return true end
+    end
+    return false
 end
 
 -- The best (lowest rank) fit of the activities; nil when none is known.
@@ -60,11 +110,13 @@ local function isPlayer(r)
     return r.numMembers == 1 and #members <= 1
 end
 
-local function buildRow(r, myRoles)
+local function buildRow(r, myRoles, checked)
     local members = type(r.members) == "table" and r.members or {}
     local player = isPlayer(r)
     local first = members[1] or {}
     local counts = type(r.counts) == "table" and r.counts or {}
+    local room
+    if not player then room = groupRoom(r, members, counts, myRoles, checked) end
     local leader = r.leaderName
     if player and type(leader) ~= "string" then leader = first.name end
     local key = Memory.Key(r)
@@ -72,8 +124,7 @@ local function buildRow(r, myRoles)
         id = r.id, kind = player and "PLAYER" or "GROUP",
         activityIDs = r.activityIDs, leader = leader, comment = r.comment, age = r.age,
         members = members, counts = counts,
-        freeForMe = not player and roomFor(counts, myRoles),
-        noRoom = not player and noRoomFor(counts, myRoles),
+        freeForMe = room == true, noRoom = room == false,
         friend = r.friends, guild = r.guild,
         seen = Memory.IsSeen(key),
         area = player and first.area or nil, areaCached = r.areaCached, partyGUID = r.partyGUID,
@@ -192,15 +243,9 @@ end
 function Results.Sections(groups, checked, order)
     local checkedSet = {}
     for _, id in ipairs(checked or {}) do checkedSet[id] = true end
-    local anyChecked = next(checkedSet) ~= nil
     local byID, sections = {}, {}
     for _, row in ipairs(groups or {}) do
-        local ids = type(row.activityIDs) == "table" and row.activityIDs or {}   -- plain: Finder converted the row
-        local key = false
-        for _, id in ipairs(ids) do
-            if not anyChecked or checkedSet[id] then key = id; break end
-        end
-        if key == false and ids[1] then key = ids[1] end
+        local key = sectionID(row.activityIDs, checkedSet) or false
         local section = byID[key]
         if not section then
             section = { id = key, rows = {} }
@@ -227,7 +272,7 @@ function Results.Build(results, ctx)
     -- ctx.myRoles: my selected roles; ns.Roles.List() by default.
     local myRoles = ctx.myRoles or ns.Roles.List()
     for _, r in ipairs(results or {}) do
-        local row = buildRow(r, myRoles)
+        local row = buildRow(r, myRoles, filters.activities)
         row.fit = bestFit(row.activityIDs, ctx.activityFit)
         local keep = not Memory.IsIgnored(row.leader) and not Memory.IsHidden(row.key)
         if keep and filters.activities and not matchesActivities(row, filters.activities, filters.categoryID, ctx.activityCategory) then keep = false end

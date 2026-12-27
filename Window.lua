@@ -205,7 +205,7 @@ local function myClasses()
     return set
 end
 
-local function context(withFilters)
+local function context()
     local level = UnitLevel("player")
     local activities = {}
     for id in pairs(checked) do activities[id] = true end
@@ -214,9 +214,9 @@ local function context(withFilters)
         recruiting = true,
         recruitSort = Window.RecruitSort(),
         destination = Activities.DestinationMatcher(activities),
-        filters = withFilters and { hideLowRatings = S("hideLowRatings"), myRole = S("filterMyRole"), levelFits = S("filterLevelFits"),
+        filters = { hideLowRatings = S("hideLowRatings"), myRole = S("filterMyRole"), levelFits = S("filterLevelFits"),
             hideSeen = S("hideSeen"), text = filterText, activities = activities, categoryID = S("category"),
-            playstyles = Window.PlaystyleSet(), classes = S("hideClassTaken") and myClasses() or nil } or {},
+            playstyles = Window.PlaystyleSet(), classes = S("hideClassTaken") and myClasses() or nil },
         activityCategory = function(id)
             local info = Activities.Info(id)
             return info and info.categoryID or nil
@@ -249,7 +249,7 @@ end
 -- Sorted and filtered anew from the last full result set (a filter changed).
 function Window.Rebuild()
     flushChanges()
-    built = Results.Build(results, context(true))
+    built = Results.Build(results, context())
     if f then
         if ns.Detail.OpenID() then ns.Detail.OnResults(results) end
         Window.Arrange()
@@ -292,10 +292,10 @@ local function onResultUpdated(id)
             if row.id == id then
                 local new
                 if fresh then
-                    local b = Results.Build({ fresh }, context(false))
+                    local b = Results.Build({ fresh }, context())
                     new = b.groups[1] or b.players[1]
                 end
-                if not new and row.kind == "PLAYER" then
+                if not new and (fresh or row.kind == "PLAYER") then
                     Window.Rebuild()
                     return
                 end

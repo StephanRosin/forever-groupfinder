@@ -1,3 +1,88 @@
+local function raidFilter(t)
+    t.section("Raid vacancies")
+    t.window()
+    t.open()
+    local ns, M, check = t.ns, t.M, t.check
+    local W, lfg = ns.Window, M.lfg
+    lfg.activities[101] = { categoryID = 114, fullName = "Die Tiefengrabhügel", mapID = 3052, maxNumPlayers = 10 }
+    lfg.activities[102] = { categoryID = 114, fullName = "Hyjal Summit", maxNumPlayers = 20 }
+    lfg.activities[103] = { categoryID = 114, fullName = "Other", maxNumPlayers = 20 }
+    M.Fire("LFG_LIST_AVAILABILITY_UPDATE")
+    ns.Settings.SetMany({ category = 114, filterMyRole = true, layout = "FIELDBOOK" })
+    ns.Roles.Set({ dps = true })
+    local function raid(id, tanks, heals, dps)
+        local size = lfg.activities[id].maxNumPlayers
+        local members = {}
+        for i = 1, tanks + heals + dps do
+            members[i] = t.member("Member" .. i, "DRUID", 60)
+            members[i].assignedRole = i <= tanks and "TANK" or i <= tanks + heals and "HEALER" or "DAMAGER"
+        end
+        t.result(1, "Member1", members, { activityIDs = { id } })
+        lfg.counts[1] = { TANK_REMAINING = size - tanks, HEALER_REMAINING = size - heals, DAMAGER_REMAINING = size - dps }
+    end
+    local function fits(...)
+        return #ns.Results.Build(ns.Finder.Results(), { myRoles = { ... }, filters = { myRole = true } }).groups == 1
+    end
+    raid(101, 1, 2, 6)
+    check("Barrow needs second tank", fits("DAMAGER"), false)
+    check("tank still fits", fits("TANK"), true)
+    raid(101, 2, 1, 6)
+    check("Barrow needs second healer", fits("DAMAGER"), false)
+    check("any selected role may fit", fits("DAMAGER", "HEALER"), true)
+    raid(101, 1, 1, 6)
+    check("both vacancies reserved", fits("DAMAGER"), false)
+    raid(101, 1, 1, 5)
+    check("one spare place after support", fits("DAMAGER"), true)
+    raid(101, 2, 2, 5)
+    check("Barrow sixth DPS", fits("DAMAGER"), true)
+    check("Barrow healer cap", fits("HEALER"), false)
+    lfg.counts[1] = { TANK_REMAINING = 0, HEALER_REMAINING = 1, DAMAGER_REMAINING = 0 }
+    check("specific client vacancy takes precedence", fits("DAMAGER"), false)
+    check("specific client vacancy accepts healer", fits("HEALER"), true)
+    lfg.counts[1] = nil
+    check("derive vacancies from roster alone", fits("DAMAGER"), true)
+    lfg.members[1][1] = nil
+    check("pending roles cannot confirm a DPS vacancy", fits("DAMAGER"), false)
+    local unknown = ns.Results.Build(ns.Finder.Results(), { myRoles = { "DAMAGER" } }).groups[1]
+    check("pending roles stay neutral without filter", unknown.noRoom, false)
+    lfg.counts[1] = { TANK = 2, HEALER = 2, DAMAGER = 5 }
+    check("role totals bridge missing player data", fits("DAMAGER"), true)
+    raid(102, 2, 4, 13)
+    check("Hyjal optional fifth healer", fits("HEALER"), true)
+    check("Hyjal four healers sufficient", fits("DAMAGER"), true)
+    check("Hyjal tank cap", fits("TANK"), false)
+    raid(102, 2, 5, 12)
+    check("Hyjal healer cap", fits("HEALER"), false)
+    check("Hyjal with five healers accepts DPS", fits("DAMAGER"), true)
+    raid(102, 2, 3, 14)
+    check("Hyjal fourth healer required", fits("DAMAGER"), false)
+    raid(102, 1, 4, 14)
+    check("Hyjal last tank before optional healer", fits("HEALER"), false)
+    check("Hyjal last tank before DPS", fits("DAMAGER"), false)
+    raid(102, 2, 4, 14)
+    check("no room in full raid", fits("DAMAGER", "HEALER", "TANK"), false)
+    raid(101, 1, 2, 6)
+    lfg.results[1].activityIDs = { 102, 101 }
+    local selected = ns.Results.Build(ns.Finder.Results(), { myRoles = { "DAMAGER" },
+        filters = { myRole = true, activities = { [101] = true } } })
+    check("only checked raid decides for a shared listing", #selected.groups, 0)
+    raid(103, 1, 4, 14)
+    check("other raids keep their own rules", fits("DAMAGER"), true)
+
+    raid(101, 2, 2, 5)
+    M.Fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+    check("DPS listing visible", #W.Built().groups, 1)
+    raid(101, 2, 1, 6)
+    M.Fire("LFG_LIST_SEARCH_RESULT_UPDATED", 1)
+    check("role change removes listing immediately", #W.Built().groups, 0)
+    ns.Settings.Set("filterMyRole", false)
+    check("unfiltered listing marked unavailable", W.Built().groups[1].noRoom, true)
+    ns.Settings.Set("filterMyRole", true)
+    raid(101, 2, 2, 5)
+    M.Fire("LFG_LIST_SEARCH_RESULT_UPDATED", 1)
+    check("vacancy reappears", #W.Built().groups, 1)
+end
+
 return function(t)
     local ns, M, check, section = t.ns, t.M, t.check, t.section
     local S, Settings = ns.Settings.Get, ns.Settings
@@ -265,4 +350,5 @@ return function(t)
     Settings.Set("playerSort", nil)
     check("import: unknown player sort dropped", ns.Share.Import("FGF1:ts10:playerSorts4:NAME}") and ns.DB().playerSort, nil)
     end
+    raidFilter(t)
 end
