@@ -50,6 +50,10 @@ Then `/reload` or restart the game.
 - **Recruiting** in Fieldbook lets group leaders click a missing role to find
   matching players. Whisper, use a message template or invite from the list.
 - **Filters** include room for your role, level, language, playstyle and text.
+  When the game reports inconsistent openings, the role filter estimates
+  vacancies from the roster. It reserves two tanks and two healers for
+  Barrow Deeps, and two tanks and four healers for Hyjal Summit. In Hyjal,
+  a fifth healer or another DPS can take the flexible spot.
 - **My listing** lets you choose activities, roles and playstyle, edit your
   comment, update or remove the entry and extend it before it expires.
 - **Raid listings** show up to 40 aligned slots or a role summary in narrow
