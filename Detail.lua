@@ -120,8 +120,18 @@ function Detail.Lines(row, elapsed)
     heading(not book and row.stars and title .. " · " .. ns.Ratings.Coverage(row) or title)
     lines[#lines].roster = true
     if not book and #members > 0 then text(L.MEMBER_HINT, Controls.ACCENT, "small", true) end
-    for _, slot in ipairs(Rows.Slots(row)) do
-        lines[#lines + 1] = slot.free and { kind = "free", role = slot.role } or { kind = "member", member = slot.member, role = slot.role }
+    local slots = Rows.Slots(row)
+    -- Keep a mostly empty raid from pushing the next result dozens of lines down.
+    local combineFree = book and #slots > Rows.PARTY_SIZE
+    for _, slot in ipairs(slots) do
+        local last = lines[#lines]
+        if not slot.free then
+            lines[#lines + 1] = { kind = "member", member = slot.member, role = slot.role }
+        elseif combineFree and last.kind == "free" and last.role == slot.role then
+            last.count = last.count + 1
+        else
+            lines[#lines + 1] = { kind = "free", role = slot.role, count = 1 }
+        end
     end
     return lines
 end
@@ -130,12 +140,12 @@ end
 --
 -- A host is a frame that carries the content: the floating panel (with its
 -- own header) or the embedded column of the DETAILS layout. Each has
--- .body (scroll), .texts, .members, .buttons and the six buttons.
+-- .body, .content, .texts, .members and .buttons. Fieldbook scrolls with the list.
 
 local function textLine(host, i)
     local fs = host.texts[i]
     if not fs then
-        fs = Controls.Text(host.body.child, "comment")
+        fs = Controls.Text(host.content, "comment")
         host.texts[i] = fs
     end
     return fs
@@ -144,7 +154,7 @@ end
 local function memberLine(host, i)
     local m = host.members[i]
     if m then return m end
-    m = CreateFrame("Button", nil, host.body.child)
+    m = CreateFrame("Button", nil, host.content)
     m:SetScript("OnClick", function(self)
         if self.player then ns.Ratings.Open(self.player) end
     end)
@@ -191,7 +201,8 @@ local function layoutMember(m, line, width, step)
     m:EnableMouse(m.player ~= nil)
     if line.kind == "free" then
         m.class:Hide()
-        m.name:SetText(line.role and L.DETAIL_FREE:format(L[Rows.ROLE_LABEL[line.role]]) or L.DETAIL_FREE_ANY)   -- plain: our own value
+        local label = line.role and L.DETAIL_FREE:format(L[Rows.ROLE_LABEL[line.role]]) or L.DETAIL_FREE_ANY   -- plain: our own value
+        m.name:SetText(line.count > 1 and line.count .. " × " .. label or label)
         Controls.Color(m.name, Controls.DIM)
         m.name:SetWidth(math.max(10, width - lead))
         m.level:SetText("")
@@ -261,10 +272,9 @@ local function render(host)
         infoX = rosterW + 4 * PAD
         host.separator:ClearAllPoints()
         host.separator:SetPoint("TOPLEFT", host.body, "TOPLEFT", rosterW + 2 * PAD, 0)
-        host.separator:SetSize(1, host.body:ViewHeight())
     end
     local x, columnW, infoH = infoX, width - infoX, 0
-    local child = host.body.child
+    local child = host.content
     child:SetWidth(width)
     for _, fs in ipairs(host.texts) do fs:Hide() end
     for _, m in ipairs(host.members) do m:Hide() end
@@ -304,7 +314,9 @@ local function render(host)
         end
     end
     if host == inline then
-        host.body:SetContentHeight(math.max(y, infoH))
+        local bodyH = math.max(y, infoH)
+        host.body:SetHeight(bodyH)
+        host.separator:SetSize(1, bodyH)
         return
     end
     -- The body is as tall as its content (the buttons follow right under
@@ -366,7 +378,8 @@ end
 
 -- The body and the buttons on a host; top: the frame the body hangs below.
 local function buildContent(host, top)
-    host.body = Controls.Scroll(host)
+    host.body = host.inline and CreateFrame("Frame", nil, host) or Controls.Scroll(host)
+    host.content = host.inline and host.body or host.body.child
     host.body:SetPoint("TOPLEFT", top, "BOTTOMLEFT", PAD, -PAD)
     host.body:SetPoint("TOPRIGHT", top, "BOTTOMRIGHT", -PAD, -PAD)
     host.texts, host.members, host.buttons = {}, {}, {}
@@ -578,16 +591,6 @@ function Detail.CreateInline(parent)
     inline.tint = inline:CreateTexture(nil, "BACKGROUND")
     inline.tint:SetAllPoints()
     inline.separator = inline:CreateTexture(nil, "ARTWORK")
-    inline.body:SetScript("OnMouseWheel", function(self, delta)
-        local list = ns.Window.Frame().list
-        local pos = self:GetVerticalScroll()
-        if (delta > 0 and pos <= 0) or (delta < 0 and pos >= self.contentHeight - self:ViewHeight()) then
-            list:GetScript("OnMouseWheel")(list, delta)
-        else
-            self:SetVerticalScroll(math.max(0, math.min(self.contentHeight - self:ViewHeight(), pos - 40 * delta)))
-            self:UpdateThumb()
-        end
-    end)
     return inline
 end
 
@@ -597,22 +600,20 @@ function Detail.LayoutInline(width, top)
     h.tint:SetColorTexture(accent[1], accent[2], accent[3], 0.07)
     h.separator:SetColorTexture(accent[1], accent[2], accent[3], 0.22)
     local headH = buttonH() + 2 * GAP
-    local bodyH = 6 * lineHeight()
-    local total = headH + bodyH + GAP
     h:ClearAllPoints()
     h:SetPoint("TOPLEFT", ns.Window.Frame().list.child, "TOPLEFT", 0, -top)
-    h:SetSize(width, total)
+    h:SetWidth(width)
     h.header:SetHeight(headH)
     h.header.more:SetHeight(buttonH())
     h.contentWidth = width
     h.body:ClearAllPoints()
     h.body:SetPoint("TOPLEFT", h.header, "BOTTOMLEFT", 0, 0)
-    h.body:SetSize(width - 2 * PAD, bodyH)
-    h.body.viewHeight = bodyH
     h.template.icon:SetSize(12, 12)
     h.whisper.icon:SetSize(16, 16)
     h:Show()
     Detail.Refresh()
+    local total = headH + h.body:GetHeight() + GAP
+    h:SetHeight(total)
     return total
 end
 
@@ -639,7 +640,6 @@ function Detail.Open(row)
     current = row
     if ns.Layouts.Fieldbook() then
         inline.reveal = true
-        inline.body:SetVerticalScroll(0)
         inline:Show()
         ns.Window.RenderList()
     elseif ns.Layouts.EmbedsDetail() then

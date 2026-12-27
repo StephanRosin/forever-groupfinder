@@ -1,3 +1,62 @@
+local function raidRosters(t)
+    local ns, M, check = t.ns, t.M, t.check
+    local W, D, lfg = ns.Window, ns.Detail, M.lfg
+    local f = W.Frame()
+    local list, detail = f.list, f.inline
+    lfg.results, lfg.members, lfg.counts = {}, {}, {}
+    W.SetCheckedList({})
+    ns.Settings.Set("category", 114)
+    local function raid(size, occupied)
+        local id = 200 + size
+        lfg.activities[id] = { categoryID = 114, fullName = "Raid " .. size, maxNumPlayers = size }
+        local members = {}
+        for i = 1, occupied do members[i] = t.member("Raider" .. i, "MAGE", 60) end
+        members[1].assignedRole = "TANK"
+        members[2].assignedRole = "HEALER"
+        t.result(1, "Raider1", members, { activityIDs = { id } })
+        lfg.counts[1] = { TANK_REMAINING = size - 1, HEALER_REMAINING = size - 1, DAMAGER_REMAINING = size - occupied + 2 }
+    end
+    for _, size in ipairs({ 10, 20, 40 }) do
+        raid(size, size)
+        M.Fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+        local row = list.plan[2].widget
+        check("raid slots " .. size, row.strip.count, size)
+        check("raid comment still fits " .. size, row.comment:IsShown(), true)
+        check("no extra places label " .. size, row.roleSummary:IsShown(), false)
+        if not D.IsShown() then t.click(row) end
+        local last = detail.members[size]
+        check("last raider " .. size, last and last.player, "Raider" .. size)
+        check("roster fits expansion " .. size, last and -last._points.TOPLEFT[4] + last:GetHeight() <= detail.body:GetHeight(), true)
+        check("next section below roster " .. size, list.plan[3].top >= list.plan[2].bottom + detail:GetHeight(), true)
+    end
+    local full = list.plan[2].widget
+    ns.Rows.Layout(full, full.entry, 500, 0)
+    check("narrow raid: no partial strip", full.strip:IsShown(), false)
+    check("narrow raid: totals for all members", full.roleSummary:IsShown() and full.roleSummary:GetText():gsub("|T.-|t", ""), "1 1 38")
+    ns.Rows.Layout(full, full.entry, f.listWidth, 0)
+    check("wide raid: last slot restored", full.squares[40].slot.member.name, "Raider40")
+    check("wide raid: no stale totals", full.roleSummary:IsShown(), false)
+    check("main list scrolls through raid", list.contentHeight > list:ViewHeight(), true)
+    list:SetVerticalScroll(list.contentHeight - list:ViewHeight())
+    check("last raider reachable by scrolling results", list.plan[2].bottom + detail:GetHeight() <= list:GetVerticalScroll() + list:ViewHeight(), true)
+    raid(10, 6)
+    M.Fire("LFG_LIST_SEARCH_RESULT_UPDATED", 1)
+    local row = list.plan[2].widget
+    check("partial raid: actual membership", row.count:GetText(), "6/10")
+    check("partial raid: sixth player", row.squares[6] and row.squares[6].slot.member.name, "Raider6")
+    check("partial raid: vacant place", row.squares[7] and row.squares[7].free, true)
+    check("partial raid: no leftover icons", row.squares[11] and row.squares[11]:IsShown(), false)
+    check("partial raid: group equivalent vacancies", detail.members[7].name:GetText(), "4 × " .. ns.L.DETAIL_FREE_ANY)
+    check("partial raid: no leftover names", detail.members[11]:IsShown(), false)
+    check("shorter roster clamps scroll", list:GetVerticalScroll(), 0)
+    lfg.members[1][6] = nil
+    lfg.counts[1] = { TANK_REMAINING = 0, HEALER_REMAINING = 0, DAMAGER_REMAINING = 0 }
+    M.Fire("LFG_LIST_SEARCH_RESULT_UPDATED", 1)
+    check("pending member data: keep occupied", detail.members[6].name:GetText(), ns.L.UNKNOWN_PLAYER)
+    check("pending member data: only four vacancies", detail.members[7].name:GetText(), "4 × " .. ns.L.DETAIL_FREE_ANY)
+    D.Close()
+end
+
 return function(t)
     t.window()
     t.open()
@@ -162,6 +221,7 @@ return function(t)
         click(f.views.ALL)
     end
     check("book: no change to listing", #lfg.creates + #lfg.updates + lfg.removed, before)
+    raidRosters(t)
     lfg.cats, lfg.activities, lfg.results, lfg.members, lfg.counts = unpack(saved)
     W.SetCheckedList(ids)
     M.Fire("LFG_LIST_AVAILABILITY_UPDATE")

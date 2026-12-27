@@ -11,7 +11,9 @@ local Rows = {}
 ns.Rows = Rows
 
 local EDGE_W = 3
-local SQUARE_GAP, MAX_SQUARES = 2, 5
+local SQUARE_GAP, MIN_SQUARE = 2, 10
+Rows.PARTY_SIZE = 5
+local RATING_RESERVE, COMMENT_RESERVE = 56, 128
 local MAX_SLOTS = 40  -- never expand arbitrary client counts beyond a raid
 local AGE_W = 46
 local PAD = 6
@@ -59,7 +61,13 @@ function Rows.Slots(entry)
     end
     local counts = type(entry.counts) == "table" and entry.counts or {}
     local max = Rows.MaxPlayers(entry.activityIDs)
-    local free = math.max(0, math.min(max, MAX_SLOTS) - #members)
+    -- Player info can arrive later than the group size. Keep those places
+    -- occupied even when the client has no name or role for them yet.
+    local occupied = type(entry.numMembers) == "number" and entry.numMembers or #members   -- plain: Finder converted the count
+    for i = #slots + 1, math.min(occupied, MAX_SLOTS) do
+        slots[i] = { member = {}, index = i }
+    end
+    local free = math.max(0, math.min(max, MAX_SLOTS) - #slots)
     -- Raids (UBRS: 10) give every role "size minus that role", not a limit
     -- per role: 6/10 came out as 24 free places. Counts that do not fit the
     -- free places are no role limits; then the free places have no role.
@@ -75,9 +83,10 @@ function Rows.Slots(entry)
         for _, r in ipairs(remaining) do
             for _ = 1, math.min(r.n, MAX_SLOTS - #slots) do slots[#slots + 1] = { free = true, role = r.role, index = #slots + 1 } end
         end
-    else
-        for _ = 1, free do slots[#slots + 1] = { free = true, index = #slots + 1 } end
+        -- A raid may also have vacancies without a role requirement.
+        free = max > Rows.PARTY_SIZE and free - sum or 0
     end
+    for _ = 1, free do slots[#slots + 1] = { free = true, index = #slots + 1 } end
     table.sort(slots, Rows.SlotOrder)
     return slots
 end
@@ -416,7 +425,7 @@ end
 -- "room for me" edge, its tint and the selection outline keep full colour.
 local function dimmable(row)
     local list = {}
-    for _, key in ipairs({ "activity", "leaderName", "levels", "count", "more", "tag", "comment", "age", "style", "strike", "level", "class", "name", "pin",
+    for _, key in ipairs({ "activity", "leaderName", "levels", "count", "more", "roleSummary", "tag", "comment", "age", "style", "strike", "level", "class", "name", "pin",
         "area", "invite", "score", "ratedMember", "note", "zone", "whisper", "templates" }) do
         if row[key] then list[#list + 1] = row[key] end
     end
@@ -634,44 +643,84 @@ local function newGroup(parent)
     row.levels = Controls.Text(row, "small")
     row.count = Controls.Text(row, "small")
     row.squares = {}
-    for i = 1, MAX_SQUARES do row.squares[i] = newSquare(row) end
     row.strip = newStrip(row)
-    row.more = Controls.Text(row, "small")
+    row.roleSummary = Controls.Text(row, "small")
     row.tag = Controls.Text(row, "small")
     row.comment = Controls.Text(row, "comment")
     row.selected = Controls.Outline(row, Controls.GOLD, "OVERLAY")
     return row
 end
 
-local function layoutSquares(row, entry, x, width)
-    local slots = Rows.Slots(entry)
-    local SQUARE = math.min(S("groupRoleIconSize"), S("rowHeight") - 2, math.max(10, math.floor((width - x - AGE_W - 36) / MAX_SQUARES) - SQUARE_GAP))
-    for i = 1, MAX_SQUARES do
-        local sq = row.squares[i]
-        sq:SetSize(SQUARE, SQUARE)
-        sq:ClearAllPoints()
-        sq:SetPoint("LEFT", row, "LEFT", x + (i - 1) * (SQUARE + SQUARE_GAP), 0)
-        if slots[i] then
-            Rows.PaintSlot(sq, slots[i])
-            sq.slot = slots[i]
-            sq:Show()
-        else
-            sq.slot = nil
-            sq:Hide()
+-- In a narrow list, summarise occupied roles instead of cutting a raid
+-- off after a few members. Vacancies already show in the occupancy fraction.
+local function roleSummary(slots)
+    local counts, parts = {}, {}
+    for _, slot in ipairs(slots) do
+        if not slot.free then
+            local key = slot.role or "?"   -- plain: validated by Rows.Slots
+            counts[key] = (counts[key] or 0) + 1
         end
     end
-    local shownCount = math.min(#slots, MAX_SQUARES)
+    for _, role in ipairs(Rows.ROLES) do
+        if counts[role] then
+            parts[#parts + 1] = "|T" .. ROLE_TEXTURE[role] .. ":0|t" .. counts[role]
+        end
+    end
+    if counts["?"] then parts[#parts + 1] = "?" .. counts["?"] end
+    return table.concat(parts, " ")
+end
+
+local function layoutSquares(row, entry, x, right)
+    local slots = Rows.Slots(entry)
+    local columns = math.max(Rows.PARTY_SIZE, #slots)
+    local room = right - x - RATING_RESERVE
+    if columns > Rows.PARTY_SIZE and type(entry.comment) == "string" and entry.comment ~= "" then
+        -- Shrink raid icons for a comment only if the full strip still fits.
+        local withComment = right - x - COMMENT_RESERVE - (entry.stars and RATING_RESERVE or 0)
+        if withComment >= columns * (MIN_SQUARE + SQUARE_GAP) then room = withComment end
+    end
+    local fit = math.floor(room / columns) - SQUARE_GAP
+    local compact = #slots > Rows.PARTY_SIZE and fit < MIN_SQUARE
+    local count = compact and 0 or #slots
+    local size = math.min(S("groupRoleIconSize"), S("rowHeight") - 2, math.max(MIN_SQUARE, fit))
+    local pitch = size + SQUARE_GAP
+    for i = 1, count do
+        local sq = row.squares[i]
+        if not sq then
+            sq = newSquare(row)
+            row.squares[i] = sq
+        end
+        sq:SetSize(size, size)
+        sq:ClearAllPoints()
+        sq:SetPoint("LEFT", row, "LEFT", x + (i - 1) * pitch, 0)
+        Rows.PaintSlot(sq, slots[i])
+        sq.slot = slots[i]
+        sq:Show()
+    end
+    for i = count + 1, #row.squares do
+        row.squares[i].slot = nil
+        row.squares[i]:Hide()
+    end
     local strip = row.strip
-    strip.count, strip.size, strip.shown = shownCount, SQUARE, nil
+    strip.count, strip.size, strip.shown = count, size, nil
     strip:ClearAllPoints()
-    strip:SetPoint("TOPLEFT", row, "LEFT", x, SQUARE / 2)
-    strip:SetSize(math.max(1, shownCount * (SQUARE + SQUARE_GAP) - SQUARE_GAP), SQUARE)
-    strip:SetShown(shownCount > 0)
-    local extra = #slots - MAX_SQUARES
-    row.more:ClearAllPoints()
-    row.more:SetPoint("LEFT", row, "LEFT", x + MAX_SQUARES * (SQUARE + SQUARE_GAP), 0)
-    row.more:SetText(extra > 0 and L.MORE_MEMBERS:format(extra) or "")
-    return MAX_SQUARES * (SQUARE + SQUARE_GAP) + (extra > 0 and 26 or 4)
+    strip:SetPoint("TOPLEFT", row, "LEFT", x, size / 2)
+    strip:SetSize(math.max(1, count * pitch - SQUARE_GAP), size)
+    strip:SetShown(count > 0)
+    row.roleSummary:SetText(compact and roleSummary(slots) or "")
+    row.roleSummary:SetShown(compact)
+    if compact then
+        row.roleSummary:ClearAllPoints()
+        row.roleSummary:SetPoint("LEFT", row, "LEFT", x, 0)
+        row.roleSummary:SetWidth(0)
+        local w = math.ceil(row.roleSummary:GetStringWidth())
+        if w + PAD > right - x - (entry.stars and RATING_RESERVE or 0) then
+            row.roleSummary:Hide()
+            return 0
+        end
+        return w + PAD
+    end
+    return columns * pitch + 4
 end
 
 local function tagText(entry)
@@ -713,7 +762,7 @@ end
 local function layoutGroup(row, entry, width, elapsed)
     local h = S("rowHeight")
     row:SetSize(width, h)
-    for _, fs in ipairs({ row.activity, row.leaderName, row.levels, row.count, row.more, row.tag, row.comment, row.age }) do
+    for _, fs in ipairs({ row.activity, row.leaderName, row.levels, row.count, row.roleSummary, row.tag, row.comment, row.age }) do
         Controls.Restyle(fs)
     end
     Controls.Color(row.tag, TAG_COLOR)
@@ -750,11 +799,13 @@ local function layoutGroup(row, entry, width, elapsed)
     end
     row.count:ClearAllPoints()
     row.count:SetPoint("LEFT", row, "LEFT", x, 0)
-    row.count:SetWidth(COUNT_W)
+    row.count:SetWidth(0)
     row.count:SetText(facts.max > 0 and L.MEMBER_COUNT:format(facts.count, facts.max) or tostring(facts.count))
-    x = x + COUNT_W + PAD
-    x = x + layoutSquares(row, entry, x, width - 26)
+    local countW = math.max(COUNT_W, math.ceil(row.count:GetStringWidth()))
+    row.count:SetWidth(countW)
+    x = x + countW + PAD
     local right = width - AGE_W - PAD
+    x = x + layoutSquares(row, entry, x, right)
     x = groupRating(row, entry, x, right)
     local tag = tagText(entry)
     row.tag:ClearAllPoints()
