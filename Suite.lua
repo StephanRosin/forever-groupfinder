@@ -30,3 +30,20 @@ function api.ApplySettings(data, name, replace)
     if InCombatLockdown() then return nil, "COMBAT" end
     return ns.PutProfile(name, data.profile, replace)
 end
+
+-- Docking in the suite. The window can be docked while it is closed.
+function api.DockList() return { 1 } end
+
+function api.DockFrame()
+    local frame = ns.Window.Prepare()
+    return frame, 0, frame:GetWidth(), frame:GetWidth()
+end
+
+function api.DockPlace(_, right, top)
+    if InCombatLockdown() then return end
+    local frame = ns.Window.Prepare()
+    ns.Settings.SetMany({ point = "TOP", relPoint = "TOP",
+        x = right - (frame:GetWidth() * frame:GetScale() + UIParent:GetWidth()) / 2, y = top - UIParent:GetHeight() })
+    -- Settings reach an open window by themselves.
+    if not ns.Window.IsShown() then ns.Window.Refresh() end
+end

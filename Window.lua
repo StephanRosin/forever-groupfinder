@@ -955,6 +955,15 @@ end
 
 function Window.IsShown() return f ~= nil and f:IsShown() end
 
+-- The window, made and laid out if need be, without opening it.
+function Window.Prepare()
+    if f then return f end
+    create()
+    if next(checked) == nil then Window.ResetChecked() end
+    Window.Refresh()
+    return f
+end
+
 -- Opens the window. From a click or a key press only: it searches.
 -- search: "adopt" (Blizzard searches in this click) or false (no search:
 -- opened from an event) instead of searching.
